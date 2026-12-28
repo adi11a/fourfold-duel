@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fourfold Duel</title>
+<meta name="description" content="A free 3D gladiator duel in the browser: sword, bow or magic, for two players online.">
+<!-- library and fonts are the page's own files, so it connects to no other site -->
+<style>
+@font-face{font-family:"Germania One";src:url(title.woff2);font-display:swap}@font-face{font-family:"Alegreya Sans";font-weight:400 600;src:url(body500.woff2);font-display:swap}@font-face{font-family:"Alegreya Sans";font-weight:700 900;src:url(body800.woff2);font-display:swap}
+:root{color-scheme:dark;--ink:#fff4e2;--dim:#cbd8d6;--deep:#0d2f38;--panel:rgba(9,38,46,.9);--gold:#ffc65c;--W:#4dbdff;--F:#ff7a3c;--A:#bff3d6;--R:#d3a273}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#17505a;color:var(--ink);font:16px/1.4 "Alegreya Sans",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:6px;min-height:44px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+h1,h2,.disp{font-family:"Germania One","Alegreya Sans",serif;font-weight:400;line-height:1.05;margin:0}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="3D duel arena"></canvas>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px #0008}
+#hurt{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse,transparent 45%,#c3200f 125%)}
+#cross{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border:2px solid #fff;border-radius:50%;opacity:.85}
+#cross::after{content:"";position:absolute;inset:9px;background:#fff;border-radius:50%}
+#cross.hit{border-color:var(--gold);transform:scale(1.35)}
+#top{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:min(440px,90vw);text-align:center}
+#top .row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#fname{font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#score{font-size:26px;white-space:nowrap}
+.bar{height:12px;background:#0009;border-radius:3px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;width:100%;transform-origin:0 50%}
+.bar.thin{height:7px}
+.hp i{background:#e8463a}.ar i{background:#cfd6da}.mp i{background:#4d9dff}
+#note{margin-top:8px;font-weight:500}
+#mine{position:absolute;left:18px;bottom:18px;width:min(250px,42vw)}
+#mine div:not(.bar){display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin-top:5px}
+#state{min-height:22px;color:var(--gold)}
+#deck{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);text-align:center}
+#spell{font-size:26px;min-height:30px}#sdesc{font-size:15px;min-height:22px;margin-bottom:6px}
+#els{display:flex;gap:8px;justify-content:center}
+.el{pointer-events:auto;width:92px;padding:6px 4px;background:#0a2c35d9;border:2px solid transparent;color:var(--ink);line-height:1.15}
+.el svg{width:28px;height:28px;display:block;margin:0 auto 2px;fill:var(--k)}
+.el b{display:block;font-size:14px}.el small{display:block;font-size:13px;color:var(--dim)}
+.el.on{border-color:var(--k);background:#143f49}.el.two{box-shadow:0 0 0 3px var(--k)}
+#big{position:absolute;top:27%;left:0;right:0;text-align:center;font-size:clamp(38px,7vw,68px);opacity:0;transition:opacity .25s}
+#big small{display:block;font:500 20px "Alegreya Sans",sans-serif;margin-top:6px}
+.num{position:absolute;font-weight:800;font-size:22px;color:#ffe08a;left:0;top:0}
+#touch{position:fixed;inset:0;pointer-events:none}
+#touch button{pointer-events:auto;position:absolute;border-radius:50%;background:#0a2c35c9;border:2px solid #fff6;font-weight:700;touch-action:none}
+#tcast{width:84px;height:84px;right:18px;bottom:190px}#tjump{width:60px;height:60px;right:112px;bottom:180px}#tdash{width:60px;height:60px;right:26px;bottom:284px}
+#tguard{width:60px;height:60px;right:112px;bottom:252px}
+#tmenu{width:52px;height:52px;right:14px;top:14px}
+#stick{position:absolute;width:110px;height:110px;border:2px solid #fff6;border-radius:50%;margin:-55px}
+#stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:#fff9}
+@media(max-width:820px){#mine{bottom:auto;top:92px;left:12px;width:150px}#sdesc{display:none}.el{width:74px}#deck{width:100%}#keys{display:none}}
+@media(max-width:560px){#top{left:12px;transform:none;width:calc(100vw - 92px)}}
+#keys{position:absolute;right:18px;bottom:18px;font-size:14px;text-align:right;color:var(--ink)}
+</style>
+<div id="hud" hidden>
+  <div id="hurt"></div><div id="cross"></div>
+  <div id="top"><div class="row"><span id="fname"></span><span id="score" class="disp"></span></div>
+    <div class="bar hp"><i id="fhp"></i></div><div class="bar ar thin"><i id="far"></i></div><div id="note" role="status"></div></div>
+  <div id="big" class="disp"><span id="bigt"></span><small id="bigs"></small></div>
+  <div id="mine"><div id="state"></div>
+    <div><span>Armor</span><span id="arn"></span></div><div class="bar ar"><i id="mar"></i></div>
+    <div><span>Health</span><span id="hpn"></span></div><div class="bar hp"><i id="mhp"></i></div>
+    <div><span>Mana</span><span id="mpn"></span></div><div class="bar mp"><i id="mmp"></i></div></div>
+  <div id="deck"><div id="spell" class="disp"></div><div id="sdesc"></div><div id="els"></div></div>
+  <div id="keys">WASD move, Space jump, Shift dash<br>Click cast, right click clear, M sound<br>Esc menu and spellbook</div>
+  <div id="nums"></div>
+</div>
+<div id="touch" hidden><div id="stick" hidden><i></i></div>
+  <button id="tcast">Cast</button><button id="tjump">Jump</button><button id="tdash">Dash</button><button id="tguard" hidden>Block</button><button id="tmenu">Menu</button></div>
+
+<style>
+#menu{position:fixed;inset:0;overflow:auto;background:linear-gradient(90deg,#0a2e38e6 0,#0a2e38b0 42%,#0a2e3826 75%)}
+#wrap{max-width:1240px;min-height:100%;margin:auto;padding:28px 24px;display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:40px;align-items:center}
+#menu h1{font-size:clamp(44px,6vw,68px)}
+#lead{font-size:18px;margin:8px 0 18px;max-width:38ch}
+label.f{display:flex;align-items:center;gap:12px;margin-bottom:12px;font-weight:700}
+#code{text-transform:uppercase;font-weight:800;letter-spacing:.12em}
+#code,#nick,#diff,#bcls{flex:1;min-height:44px;padding:0 12px;font-size:16px;background:#06222a;border:1px solid #6fa3a6;border-radius:6px;color:var(--ink)}
+#cls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#cls button{background:#1c5560;font-weight:800;font-size:17px;min-height:48px}#cls button[aria-pressed=true]{background:var(--ink);color:#0b2e38}
+#cinfo{margin:6px 0 0;color:var(--dim)}
+.train{display:grid;grid-template-columns:30px 58px 44px 78px 44px minmax(0,1fr);gap:4px 8px;align-items:center;font-size:15px;margin-bottom:4px}
+.train svg{width:26px;height:26px;fill:var(--k)}
+.train button{background:#1c5560;font-size:22px;line-height:1}.train button:disabled{opacity:.35;cursor:default}
+.pips{display:flex;gap:4px}.pips i{flex:1;height:14px;border-radius:2px;background:#06222a;border:1px solid var(--k)}.pips i.on{background:var(--k)}
+#pts{margin:12px 0 8px;font-size:22px}#pts span{font:500 16px "Alegreya Sans",sans-serif;color:var(--dim)}
+#acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+#acts button{padding:0 20px;font-weight:800;font-size:18px;background:#1c5560;min-height:50px}
+#acts button.main{background:var(--gold);color:#2b1a00}
+#net{margin:12px 0 0;min-height:44px;color:var(--dim)}
+#book{align-self:center;background:var(--panel);border-radius:10px;padding:18px 20px}
+#book h2{font-size:26px;margin-bottom:8px}
+#sp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 22px}
+.s{display:grid;grid-template-columns:46px minmax(0,1fr);gap:10px;font-size:15px;line-height:1.25}
+.s svg{width:22px;height:22px;fill:var(--k)}.s b{font-size:16px}.s div:first-child{display:flex}
+@media(max-width:900px){#wrap{grid-template-columns:minmax(0,1fr);gap:22px;padding:22px 16px}#menu{background:#0a2e38d9}}
+@media(max-width:560px){#sp{grid-template-columns:minmax(0,1fr)}.train{grid-template-columns:26px 48px 44px 60px 44px minmax(0,1fr);font-size:14px}}
+</style>
+<div id="menu"><div id="wrap">
+  <section>
+    <h1 id="title">Fourfold Duel</h1>
+    <p id="lead">Pick a fighter, mix the elements, and break your friend's armor or throw them into the pit. First to five rounds.</p>
+    <label class="f" for="code">Room code<input id="code" maxlength="8" autocomplete="off" spellcheck="false"></label>
+    <label class="f" for="nick">Name<input id="nick" maxlength="16" autocomplete="off"></label>
+    <div id="cls" role="group" aria-label="Fighter"><button id="c-mage">Mage</button><button id="c-sword">Swordsman</button><button id="c-bow">Bowman</button></div>
+    <p id="cinfo"></p>
+    <h2 id="pts"></h2>
+    <div id="train"></div>
+    <label class="f" for="diff" style="margin-top:14px">Bot<select id="diff"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Hard</option></select><select id="bcls" aria-label="Bot class"><option value="any">Any class</option><option value="mage">Mage</option><option value="sword">Swordsman</option><option value="bow">Bowman</option></select></label>
+    <div id="acts">
+      <button id="online" class="main">Play online</button><button id="solo">Train against the bot</button>
+      <button id="resume" class="main" hidden>Resume</button><button id="again" class="main" hidden>Rematch</button><button id="leave" hidden>Leave duel</button>
+      <button id="invite" hidden>Copy invite link</button>
+    </div>
+    <p id="net" role="status"></p>
+  </section>
+  <section id="book"><h2 id="bookt">Spellbook</h2><div id="sp"></div></section>
+</div></div>
+
+<script src="three.min.js?v=7a7802bf"></script>
+<script src="peerjs.min.js?v=71b71452"></script>
+<script src="p2p.js?v=202d5b65"></script>
+<script src="game.js?v=036417d9"></script>
+
+</body>
+</html>
