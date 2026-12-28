@@ -100,7 +100,7 @@ const canvas = $('c');
 let ren; try { ren = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) {
   $('lead').textContent = 'This browser cannot show 3D graphics. Open the game in Chrome or Edge on a computer, and check that "Use graphics acceleration" is on in the browser settings.'; for (const b of document.querySelectorAll('#wrap button')) b.disabled = true; throw e;
 }
-let pr = Math.min(devicePixelRatio || 1, 1.75);
+let pr = Math.min(devicePixelRatio || 1, 1.25);
 ren.outputEncoding = T.sRGBEncoding; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = .95;
 ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(); scene.fog = new T.Fog(0xe59a72, 40, 230);
@@ -1126,7 +1126,7 @@ function step(dt, t) {
 let camD = 5, camO = 1.4, auto = false; // auto: the bot plays for you, used by the balance test
 function frame(now) {
   requestAnimationFrame(frame); if (bg) { bg = false; document.title = title0; } const raw = (now - last) / 1000; last = now; if (window.__stop) return; let dt = Math.min(.05, Math.max(0, raw)); if (freeze > 0) { freeze -= dt; if (!calm) dt *= .06; } step(dt, now / 1000); ren.render(scene, cam);
-  if (raw < .5) { frames++; if (raw > .026) slowN++; if (frames > 120) { if (slowN > 70 && pr > .7) { pr *= .8; resize(); } frames = slowN = 0; } } // drop resolution on slow machines
+  if (raw < .5) { frames++; if (raw > .0195) slowN++; if (frames >= 60) { if (slowN > 36 && pr > .55) { pr = Math.max(.55, pr * .85); resize(); } frames = slowN = 0; } } // drop resolution on slow machines
 }
 document.body.dataset.ready = 1; requestAnimationFrame(frame);
 window.duel = { me, bot, rival, step, look, pick, fire, cast, obst, shots, zones, render: () => ren.render(scene, cam), swings, spell, attack, setAuto: v => auto = v, quake, ground, chunkAt, safeR, crowd, get freeze() { return freeze; }, get foe() { return foe; }, get phase() { return phase; }, get live() { return live; }, get phaseT() { return phaseT; }, set phaseT(v) { phaseT = v; } }; // for tests and tinkering in the console
