@@ -103,7 +103,7 @@ let ren; try { ren = new T.WebGLRenderer({ canvas, antialias: true, powerPrefere
 }
 let pr = Math.min(devicePixelRatio || 1, 1.25);
 ren.outputEncoding = T.sRGBEncoding; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = .95;
-ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap;
+ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFShadowMap;
 const scene = new T.Scene(); scene.fog = new T.Fog(0xe59a72, 40, 230);
 const cam = new T.PerspectiveCamera(62, 1, .1, 600); cam.rotation.order = 'YXZ';
 const resize = () => { ren.setPixelRatio(pr); ren.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
