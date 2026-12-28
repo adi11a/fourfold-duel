@@ -757,7 +757,7 @@ const touches = (a, p, r) => { if (a.dead) return false; const y = clamp(p.y, a.
 
 /* ---------- 5. spells in the world ---------- */
 const shots = [], zones = [], G = SHAPE;
-const evs = []; let evId = 1;
+const evs = []; let evId = 1, castId = 0; // castId: number of the cast that is being thrown now, so that both screens can name a shot
 function cast(a, key, dir) { // local actors only
   const s = spell(key); if (!s || a.dead || a.block || a.stun > 0 || phase !== 'play' || a.cd > 0) return false;
   if (a.mana < s.cost) { if (a === me) lowMana = .6; return false; }
@@ -767,7 +767,7 @@ function cast(a, key, dir) { // local actors only
   if (a === me && W) W.told([key, ...[o.x, o.y, o.z, dir.x, dir.y, dir.z, pw, fb].map(v => +v.toFixed(3))]); else if (a === me && mode === 'online' && foe.kind === 'net') { evs.push([evId++, key, ...[o.x, o.y, o.z, dir.x, dir.y, dir.z, pw, fb].map(v => +v.toFixed(3)), rd]); if (evs.length > 10) evs.shift(); netSend(); }
   if (s.leap) { const f = fwd(a.yaw, 0); a.vel.y = 7.5; a.ground = false; a.kb.addScaledVector(f, 17); } else if (s.melee && a.ground) a.kb.addScaledVector(fwd(a.yaw, 0), 3.5); // step into the swing
   if (key === 'AA') { a.vel.y = 13.5 * Math.sqrt(pw); a.ground = false; a.hover = 2.6; }
-  conjure(a, key, o, dir, pw, fb); return true;
+  castId = a === me ? evId - 1 : 0; conjure(a, key, o, dir, pw, fb); castId = 0; return true;
 }
 function conjure(a, key, o, dir, pw, fb) { // runs on both screens
   const s = spell(key), E = els(key); a.castT = 0; a.runes.flare(key, dir);
@@ -790,8 +790,46 @@ function throwShots(a, key, s, o, dir, pw, fb) {
   for (let i = 0; i < n; i++) {
     const d = dir.clone(); if (n > 1) { const q = i / n * 6.283, w = n === 3 ? (i - 1) * s.spread : 0; if (n === 3) d.addScaledVector(right, w); else d.addScaledVector(right, Math.cos(q) * s.spread * (i % 2 ? 1 : .45)).addScaledVector(up, Math.sin(q) * s.spread * (i % 2 ? 1 : .45)); d.normalize(); }
     const lit = /F/.test(key), mesh = new T.Mesh(G[shape], FX[key] || FX[shape + (els(key)[0] || '')]);
-    mesh.scale.setScalar(shape === 'arrow' ? .24 : shape === 'wave' ? .6 : s.r); scene.add(mesh); shots.push({ a, key, shape, s, pos: o.clone(), v: d.multiplyScalar(s.sp), t: s.life || 3.2, pw, fb, mesh, hex, lit });
+    mesh.scale.setScalar(shape === 'arrow' ? .24 : shape === 'wave' ? .6 : s.r); scene.add(mesh); shots.push({ a, key, shape, s, pos: o.clone(), v: d.multiplyScalar(s.sp), t: s.life || 3.2, pw, fb, mesh, hex, lit, id: castId });
   }
+}
+/* Reactions: what happens when two spells meet in the air. Against an enemy they clash, with an ally they join into the mixed spell. */
+const PLAIN = s => !els(s.key), GUST = s => s.key === 'A' || s.key === 'vA', has = (s, e) => els(s.key).includes(e), weight = s => s.s.dmg * s.pw;
+const puddle = (kind, a, p, pw, r = 2.7) => { if (!ground(p.x * 1.01, p.z * 1.01)) return; const m = new T.Mesh(SHAPE.pool, FX[kind]); m.rotation.x = -Math.PI / 2; m.position.set(p.x, .03 + zones.length * .004, p.z); scene.add(m); zones.push({ kind, a, pos: V(p.x, 0, p.z), r, t: 5.4, mesh: m, pw }); };
+const steamAt = (a, p) => zones.push({ kind: 'steam', a, pos: p.clone(), v: V(), r: 2.6, t: 2.6, dps: 0, left: 0 });
+function reshape(sh, key) { const [hex, shape] = looks(key); scene.remove(sh.mesh); sh.key = key; sh.s = spell(key); sh.shape = shape; sh.hex = hex; sh.lit = /F/.test(key); sh.mesh = new T.Mesh(G[shape], FX[key] || FX[shape + (els(key)[0] || '')]); sh.mesh.scale.setScalar(sh.s.r); scene.add(sh.mesh); sh.v.setLength(sh.s.sp); sh.t = Math.max(sh.t, sh.s.life || 2); }
+const near2 = p => p.distanceTo(me.pos) < 40, note = (p, text) => { if (near2(p)) label({ eye: V(p.x, p.y - .4, p.z) }, text); };
+function clash(x, y, p) { // returns true if the two reacted; a shot that is used up gets t = -1
+  const spend = (...q) => { for (const s of q) s.t = -1; }, puff = (c, n = 18, k = 6) => burst(p, n, c, k, .6, .5, glow, 3), single = s => !s.s.n3 && s.key.length === 1;
+  if (x.a !== y.a && !foes(x.a).includes(y.a) && !foes(y.a).includes(x.a)) { // allies: two single elements become the mixed spell
+    if (!single(x) || !single(y) || x.key === y.key) return false; const [q, r] = x.key < y.key ? [x, y] : [y, x], k = mix(x.key + y.key), key = SPELLS[k] ? k : [...k].reverse().join(''), dir = q.v.clone().normalize().add(r.v.clone().normalize()); if (!SPELLS[key] || dir.lengthSq() < .5) return false;
+    dir.normalize(); puff(0xfff0c0, 30, 9); ringFx(p, 1.6, EL[r.key].c); note(p, SPELLS[key].n + '!'); snd('cast', p); spend(r); q.pw *= 1.25; q.pos.copy(p); if (SPELLS[key].cloud) { spend(q); zones.push({ kind: 'steam', a: q.a, pos: p.clone(), v: dir.multiplyScalar(16), r: 3, t: 2.5, dps: 40 * q.pw, left: 34 * q.pw }); } else { spend(q); throwShots(q.a, key, SPELLS[key], p, dir, q.pw, q.fb); } return true;
+  }
+  for (const [g, o] of [[x, y], [y, x]]) if (GUST(g) && !GUST(o)) { // wind turns light things around, stones only lose speed, a well drawn arrow cuts through
+    if (o.key[0] === 'b' && (+o.key[1] > 5 || g.key === 'vA')) return false;
+    spend(g); burst(p, 16, 0xe8fff4, 8, .5, .6, smoke, 0, .8, .6); snd('wind', p); if (has(o, 'R')) { o.v.multiplyScalar(.45); note(p, 'Slowed'); return true; }
+    const to = o.a.eye ? o.a : { eye: V().copy(p).sub(o.v) }, sp = Math.min(60, o.v.length() * 1.1); o.a = g.a; o.v.copy(to.eye).sub(p).setLength(sp); if (o.s.g) o.v.y += o.s.g * to.eye.distanceTo(p) / sp / 2; o.t = 2.5; o.id = -1; note(p, 'Turned back!'); return true;
+  }
+  if (PLAIN(x) || PLAIN(y)) { const b = PLAIN(x) ? y : x; if (PLAIN(b) || b.key !== 'FF') return false; b.pos.copy(p); land(b, null, null); spend(x, y); note(p, 'Set off!'); return true; } // an arrow sets off a fireball
+  const sharp = s => s.key[0] === 'b' && +s.key[1] > 5; if (sharp(x) !== sharp(y)) { const [q, o] = sharp(x) ? [x, y] : [y, x]; if (o.key === 'FF') { o.pos.copy(p); land(o, null, null); note(p, 'Set off!'); } spend(o); puff(o.hex, 20); snd('hit', p); q.pw *= .55; return true; } // so does the magic in its way
+  const many = x.s.n3 || y.s.n3;
+  if (!many) for (const [f, o] of [[x, y], [y, x]]) {
+    if (has(f, 'F') && !has(f, 'W') && has(o, 'W') && !has(o, 'F')) { spend(f, o); steamAt(f.a, p); burst(p, 26, 0xf4f8fa, 6, 1.1, 1.6, smoke, -1, 1.4, .6); snd('water', p); note(p, 'Steam!'); return true; }
+    if (o.key === 'R' && has(f, 'F') && !has(f, 'R')) { spend(f); puff(0xff6a1a, 26, 7); o.pos.copy(p); reshape(o, 'FR'); snd('fire', p); note(p, 'Molten!'); return true; }
+    if (has(o, 'R') && !has(o, 'F') && !has(o, 'W') && has(f, 'W') && !has(f, 'R')) { spend(f, o); burst(p, 22, 0x4a3018, 5, .8, .8, smoke, 10, .4, .8); puddle('mud', f.a, p, 1, 2.3); snd('rock', p); note(p, 'Mud!'); return true; }
+  }
+  const [s, w] = weight(x) >= weight(y) ? [x, y] : [y, x], rest = 1 - weight(w) / weight(s); spend(w); puff(s.hex, 20); puff(w.hex, 14); snd('hit', p); shake = Math.max(shake, clamp(.25 - p.distanceTo(me.pos) * .015, 0, .2)); // the heavier one flies on, weakened
+  if (s.key === 'FF' && w.key !== 'FF') { s.pos.copy(p); land(s, null, null); spend(s); } else if (rest < .2) spend(s); else s.pw *= rest; return true;
+}
+function stepClash(dt) { // closest approach of every pair during this step
+  for (let i = shots.length; i-- > 1;) for (let j = i; j--;) {
+    const x = shots[i], y = shots[j]; if (x.a === y.a || x.t < 0 || y.t < 0 || x.a.kind === 'beast' && y.a.kind === 'beast') continue; const dx = x.pos.x - y.pos.x, dy = x.pos.y - y.pos.y, dz = x.pos.z - y.pos.z, vx = x.v.x - y.v.x, vy = x.v.y - y.v.y, vz = x.v.z - y.v.z, v2 = vx * vx + vy * vy + vz * vz, u = clamp(-(dx * vx + dy * vy + dz * vz) / (v2 || 1), 0, dt), ally = !foes(x.a).includes(y.a) && !foes(y.a).includes(x.a), r = x.s.r + y.s.r + (ally ? 1.1 : .45);
+    if ((dx + vx * u) ** 2 + (dy + vy * u) ** 2 + (dz + vz * u) ** 2 > r * r) continue; const p = V().copy(x.pos).addScaledVector(x.v, u).add(V().copy(y.pos).addScaledVector(y.v, u)).multiplyScalar(.5), ids = [x, y].map(s => s.id), net = !W && foe.kind === 'net' && ids[0] > 0 && ids[1] > 0;
+    if (clash(x, y, p) && net) { const m = x.a === me ? 0 : 1; evs.push([evId++, '!mix', f2(p.x), f2(p.y), f2(p.z), ids[m], ids[1 - m], 1, 1, 1, rd]); if (evs.length > 10) evs.shift(); netSend(); }
+  }
+}
+function theyClashed(p, theirs, ours) { // the other screen saw two shots meet: if both still fly here, they meet here too
+  const x = shots.find(s => s.a === me && s.id === ours && s.t >= 0), y = shots.find(s => s.a === rival && s.id === theirs && s.t >= 0); if (x && y && x.pos.distanceTo(p) < 12 && y.pos.distanceTo(p) < 12) { x.pos.copy(p); y.pos.copy(p); clash(x, y, p); }
 }
 const swings = [];
 function stepSwings(dt) { // a swing lands a moment after it starts; whoever is hit decides on their own screen
@@ -827,7 +865,8 @@ function land(sh, body, ob) {
   const s = sh.s, p = sh.pos; // body: whoever was hit, ob: the wall or pillar that was hit
   if (body && !s.blast) strike(body, sh, sh.v); W?.landed(sh, body, ob);
   if (/W/.test(sh.key)) for (const z of [...zones]) if (z.kind === 'lava' && z.t > .3 && p.y < 2 && Math.hypot(p.x - z.pos.x, p.z - z.pos.z) < z.r + 1) { z.t = .25; zones.push({ kind: 'steam', a: sh.a, pos: V(z.pos.x, 1, z.pos.z), v: V(), r: 2.3, t: 2.5, dps: 9 * sh.pw, left: 22 }); } // water on lava = steam
-  if (ob && ob.wall) { ob.hp -= s.dmg * sh.pw; if (ob.hp <= 0) ob.t = 0; }
+  if (p.y < 2) for (const z of zones) if (z.t > .3 && z.mesh && Math.hypot(p.x - z.pos.x, p.z - z.pos.z) < z.r + 1) { if (z.kind === 'lava' && GUST(sh) && !z.fanned) { z.fanned = 1; z.r += 1.1; z.t = 5; burst(V(z.pos.x, .4, z.pos.z), 24, 0xff8a2a, 6, .8, .5); snd('fire', z.pos); note(V(z.pos.x, 1.5, z.pos.z), 'Fanned!'); } else if (z.kind === 'mud' && has(sh, 'F')) { z.t = .25; burst(V(z.pos.x, .4, z.pos.z), 12, 0xb09070, 3, 1, 1, smoke, -.5, 1, .5); note(V(z.pos.x, 1.5, z.pos.z), 'Baked dry'); } }
+  if (ob && ob.wall) { ob.hp -= s.dmg * sh.pw; if (ob.hp <= 0) { ob.t = 0; if (has(sh, 'F') && !sh.melted) { sh.melted = 1; puddle('lava', sh.a, V(ob.x, 0, ob.z), sh.pw * .7, 2); note(V(ob.x, 1.5, ob.z), 'Molten!'); } else if (has(sh, 'W') && !sh.melted) { sh.melted = 1; puddle('mud', sh.a, V(ob.x, 0, ob.z), 1, 2); note(V(ob.x, 1.5, ob.z), 'Mud!'); } } }
   if (s.blast) {
     for (const b of foes(sh.a)) { const c = V(b.pos.x, clamp(p.y, b.pos.y, b.pos.y + 1.7), b.pos.z), d = Math.max(0, c.distanceTo(p) - (b.fat || 0)); if (!b.dead && d < s.blast + .4) strike(b, sh, c.sub(p), body === b ? 1 : 1 - .55 * d / (s.blast + .4)); }
     for (const o of obst) if (o.wall && o !== ob && Math.hypot(o.x - p.x, o.z - p.z) < s.blast) { o.hp -= s.dmg * .6; if (o.hp <= 0) o.t = 0; }
@@ -838,6 +877,7 @@ function land(sh, body, ob) {
 }
 function stepWorld(dt, t) {
   clock.value = t; stepSwings(dt); if (typeof stepSlashes === 'function') stepSlashes(dt);
+  stepClash(dt);
   for (let i = shots.length; i--;) {
     const sh = shots[i], n = Math.ceil(sh.v.length() * dt / .3) || 1, h = dt / n; let gone = (sh.t -= dt) <= 0;
     for (let k = 0; k < n && !gone; k++) { sh.v.y -= sh.s.g * h; sh.pos.addScaledVector(sh.v, h); const b = foes(sh.a).find(b => touches(b, sh.pos, sh.s.r)); if (b) { land(sh, b); gone = true; } else { const o = solid(sh.pos); if (o) { land(sh, null, o); gone = true; } } }
@@ -858,7 +898,7 @@ function stepWorld(dt, t) {
     const z = zones[i]; z.t -= dt;
     if (z.t <= 0) { if (z.mesh) { scene.remove(z.mesh); } zones.splice(i, 1); continue; }
     if (z.kind === 'steam') { z.pos.addScaledVector(z.v, dt); z.v.multiplyScalar(Math.exp(-.9 * dt)); if (z.pos.y < 1) z.pos.y = 1; for (const b of foes(z.a)) if (z.left > 0 && touches(b, z.pos, z.r - .4)) { const d = Math.min(z.left, z.dps * dt); z.left -= d; b.hurt(d, { pierce: 1, by: z.a }); } /* one cloud can only do so much */ for (let k = 0; k < 3; k++) smoke.emit(z.pos.x + rnd(-.72, .72) * z.r, z.pos.y + rnd(-1, 1.5), z.pos.z + rnd(-.72, .72) * z.r, z.v.x * .5, .5, z.v.z * .5, rnd(.6, 1.2), 1.500, z.a === me ? 0xf4f8fa : 0xffcfc4, 1.6, 0, .42); }
-    else { const f = Math.min(1, z.t * 2, (5.5 - z.t) * 6); z.mesh.scale.setScalar(Math.max(.01, f)); const lava = z.kind === 'lava';
+    else { const f = Math.min(1, z.t * 2, (5.5 - z.t) * 6); z.mesh.scale.setScalar(Math.max(.01, f) * z.r / 2.7); const lava = z.kind === 'lava';
       for (const b of W ? foes(z.a) : [me, foe]) if (!b.dead && b.pos.y < .5 && Math.hypot(b.pos.x - z.pos.x, b.pos.z - z.pos.z) < z.r) { if (lava) b.hurt(9 * dt * z.pw, { melt: 16 * dt * z.pw, by: z.a }); else { b.mud = .12; } }
       if (lava) { if (Math.random() < dt * 22) glow.emit(z.pos.x + rnd(-1.800, 1.8), .1, z.pos.z + rnd(-1.800, 1.8), 0, rnd(1, 2.6), 0, .8, .4, 0xff8a2a); } }
   }
@@ -991,11 +1031,16 @@ function netStep(dt) {
   }
   if (performance.now() - lastNet > 40) netSend();
 }
+const lead = () => clamp((window.p2p?.ping ?? 140) / 2000, .02, .16); // how old news is when it arrives, in seconds
+function glide(a, to, at, dt) { // moves another player along the last known course instead of from one update to the next
+  const age = Math.min((performance.now() - at) / 1000, .22) + lead(), x = to.x + a.vel.x * age, z = to.z + a.vel.z * age, y = to.y + (a.ground ? 0 : a.vel.y * Math.min(age, .12));
+  if (Math.hypot(x - a.pos.x, y - a.pos.y, z - a.pos.z) > 7) { a.pos.set(x, y, z); return; } const k = 1 - Math.exp(-10 * dt); a.pos.x += a.vel.x * dt; a.pos.z += a.vel.z * dt; a.pos.x += (x - a.pos.x) * k; a.pos.z += (z - a.pos.z) * k; a.pos.y += (y - a.pos.y) * (1 - Math.exp(-16 * dt));
+}
 function hear(p, dt) { // everything here came from another computer: check it
   const a = rival; a.name = String(p.n || 'Friend').slice(0, 16); if (p.cl !== a.cls && Object.prototype.hasOwnProperty.call(CLASS, p.cl)) a.setClass(p.cl);
   if (p.m === matchNo && p.rd === rd) {
     const P = Array.isArray(p.p) ? p.p : [], W = Array.isArray(p.v) ? p.v : []; a.vel.set(num(W[0], -40, 40), num(W[1], -60, 40), num(W[2], -40, 40));
-    const to = V(num(P[0], -90, 90), num(P[1], -60, 60), num(P[2], -90, 90)).addScaledVector(V(a.vel.x, 0, a.vel.z), .07); if (to.distanceTo(a.pos) > 7) a.pos.copy(to); else a.pos.lerp(to, 1 - Math.exp(-16 * dt));
+    glide(a, V(num(P[0], -90, 90), num(P[1], -60, 60), num(P[2], -90, 90)), track.get(vs)?.at || 0, dt);
     let w = num(p.y, -1e4, 1e4) - a.yaw; a.yaw += Math.atan2(Math.sin(w), Math.cos(w)) * Math.min(1, dt * 16); a.pitch = num(p.pt, -1.6, 1.6); a.ground = p.g === 1; a.sel = String(p.el || '').replace(/[^WFAR]/g, '').slice(0, 2);
     const fl = num(p.fl, 0, 15); a.burnT = fl & 1; a.slowT = fl & 2; a.wetT = fl & 4; a.stun = fl & 8; a.maxAr = num(p.mx, 30, 150, 55); a.block = p.bl === 1; a.draw = num(p.dr, 0, 1); a.fell = p.fell === 1;
     const hp = num(p.hp, 0, 100), ar = num(p.ar, 0, 150), was = a.hp + a.ar; if (hp + ar < was && !a.dead) a.acc += was - hp - ar; a.hp = hp; a.ar = ar; a.dead = hp <= 0;
@@ -1004,7 +1049,7 @@ function hear(p, dt) { // everything here came from another computer: check it
   if (phase === 'over' && p.m === matchNo && num(p.rd, 0, 1e6) === rd + 1 && agreed() && me.deaths < WIN && a.deaths < WIN) startRound(); // they are already in the next round
   if (Array.isArray(p.ev)) for (const e of p.ev) {
     if (!Array.isArray(e) || !(num(e[0], 0, 1e9) > seen)) continue; const r = num(e[10], 0, 1e6); if (r > rd) break; // cast in a round we have not started yet: keep for later
-    seen = e[0]; if (r === rd && (e[1] === '!stun' || e[1] === '!parry')) { rival.parried(); if (e[1] === '!stun') me.dazed(); continue; } if (r !== rd || phase !== 'play' || typeof e[1] !== 'string' || e[1][0] === 'v' || !spell(e[1])) continue; const q = e.slice(2, 10).map(v => num(v, -60, 60)); if (q.length < 8) continue; const dir = V(q[3], q[4], q[5]); if (dir.lengthSq() < .1) continue; conjure(rival, e[1], V(q[0], q[1], q[2]), dir.normalize(), clamp(q[6], .8, 1.25), clamp(q[7], 1, 1.6));
+    seen = e[0]; if (e[1] === '!mix') { if (r === rd && phase === 'play') theyClashed(V(num(e[2], -90, 90), num(e[3], -60, 60), num(e[4], -90, 90)), num(e[5], 0, 1e9), num(e[6], 0, 1e9)); continue; } if (r === rd && (e[1] === '!stun' || e[1] === '!parry')) { rival.parried(); if (e[1] === '!stun') me.dazed(); continue; } if (r !== rd || phase !== 'play' || typeof e[1] !== 'string' || e[1][0] === 'v' || !spell(e[1])) continue; const q = e.slice(2, 10).map(v => num(v, -60, 60)); if (q.length < 8) continue; const dir = V(q[3], q[4], q[5]); if (dir.lengthSq() < .1) continue; castId = e[0]; conjure(rival, e[1], V(q[0], q[1], q[2]), dir.normalize(), clamp(q[6], .8, 1.25), clamp(q[7], 1, 1.6)); castId = 0;
   }
   if (ready > matchNo && num(p.rdy, 0, 1e6) > matchNo) { matchNo++; closeMenu(); startMatch('net'); netSend(); }
 }
@@ -1070,11 +1115,12 @@ function deck() {
   for (const e of ELS) { const b = $('el-' + e), n = sel.filter(x => x === e).length; b.classList.toggle('on', n > 0); b.classList.toggle('two', n > 1); b.lastElementChild.textContent = spell(P + (sel.length === 1 && fresh ? mix([sel[0], e]) : e)).n; }
   $('keys').innerHTML = 'WASD move, Space jump, Shift dash<br>' + { mage: 'Click cast, C or right click clear', sword: 'Click swing, hold right click to block', bow: 'Hold click to draw, right click to aim' }[me.cls] + (W ? '<br><b>X open, turn, lift a friend</b>' : '') + '<br>C no element, M sound, Esc menu'; $('tguard').hidden = me.cls === 'mage'; $('tguard').textContent = me.cls === 'sword' ? 'Block' : 'Aim'; $('tcast').textContent = { mage: 'Cast', sword: 'Swing', bow: 'Draw' }[me.cls];
 }
-const numbers = []; function label(a, text) { number(a, 0, text); }
+let statT = 0, statAt = 0; const numbers = []; function label(a, text) { number(a, 0, text); }
 function number(a, n, text) { const d = document.createElement('div'); d.className = 'num'; d.textContent = text || Math.round(n); d.style.fontSize = text ? '26px' : clamp(17 + n * .55, 19, 40) + 'px'; if (text) { d.style.whiteSpace = 'nowrap'; d.style.marginLeft = '-50px'; } if (text) d.style.color = '#fff0b8'; else if (a === me) d.style.color = '#ff9d8c'; $('nums').append(d); numbers.push({ d, p: a.eye.add(V(rnd(-.3, .3), text ? 1.1 : .7, 0)), t: text ? 1.3 : .9 }); }
 const bar = (id, v) => { $(id).style.transform = `scaleX(${clamp(v, 0, 1).toFixed(3)})`; }, txt = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
   bar('mhp', me.hp / 100); bar('mar', me.ar / me.maxAr); bar('mmp', me.mana / 100); txt('hpn', '' + Math.ceil(me.hp)); txt('arn', '' + Math.ceil(me.ar)); txt('mpn', '' + Math.floor(me.mana)); bar('fhp', foe.hp / 100); bar('far', foe.ar / foe.maxAr);
+  if ((statT += 1) >= 30) { const q = performance.now(), n = window.p2p, v = n?.ping !== undefined && (live || W); txt('stat', v || mode === 'online' || W ? `${v ? (n.via === 'relay' ? 'Relay ' : 'Direct ') + Math.round(n.ping / 2) + ' ms, ' : ''}${Math.round(statT * 1000 / Math.max(1, q - statAt))} fps` : ''); statT = 0; statAt = q; }
   txt('fname', foe.name); txt('score', `You ${Math.min(foe.deaths, WIN)} : ${Math.min(me.deaths, WIN)}`); txt('note', mode === 'online' ? window.p2p?.status || netNote : '');
   lowMana -= dt; txt('state', lowMana > 0 ? 'Not enough mana' : [me.burnT > 0 && 'Burning', me.block && 'Blocking', me.stun > 0 && 'Stunned', me.mud > 0 && 'Stuck in mud', me.slowT > 0 && 'Slowed', me.wetT > 0 && 'Soaked'].filter(Boolean).join(', '));
   flash = Math.max(0, flash - dt * 1.8); $('hurt').style.opacity = (flash * .8).toFixed(2); mark -= dt; $('cross').style.transform = me.cls === 'bow' ? `scale(${(1.7 - me.draw).toFixed(2)})` : ''; $('cross').style.borderColor = me.draw >= 1 ? 'var(--gold)' : ''; $('cross').classList.toggle('hit', mark > 0);
@@ -1083,7 +1129,8 @@ function hud(dt) {
 function book() { // class buttons and the spellbook of the chosen class
   for (const c in CLASS) $('c-' + c).setAttribute('aria-pressed', c === myClass); $('cinfo').textContent = CLASS[myClass].t; const P = pre[myClass];
   const rows = myClass === 'mage' ? Object.keys(SPELLS) : ['', ...ELS, ...ELS.map(e => e + e), 'AF']; $('bookt').textContent = { mage: 'Spellbook', sword: 'Sword skills', bow: 'Bow skills' }[myClass];
-  $('sp').innerHTML = rows.map(k => { const s = spell(P + k), mixed = myClass !== 'mage' && k === 'AF'; return `<div class="s"><div>${[...k].map(icon).join('')}</div><div><b>${mixed ? 'Any two elements' : s.n}</b>${s.cost ? ', ' + (mixed ? 'both costs' : s.cost + ' mana') : ''}<br>${mixed ? 'Mix two different ones to get both effects.' : s.t}</div></div>`; }).join('') + '<div class="s"><div></div><div><b>Perfect dodge</b><br>Dash (Shift) just before something hits you to get 25 mana back.</div></div>' + { mage: '', sword: '<div class="s"><div></div><div><b>Shield</b><br>Hold right click. Stops most damage from the front and drains mana. Raise it just before a hit for a perfect block: no damage, mana back, and a nearby attacker is stunned.</div></div>', bow: '<div class="s"><div></div><div><b>Aim</b><br>Hold right click to zoom. You walk slower while the bow is drawn.</div></div>' }[myClass];
+  const REACT = [['FW', 'Steam', 'Fire meets water: both vanish in a thick cloud. Hide in it.'], ['A', 'Turned back', 'A gust sends fire, water and weak arrows back to whoever sent them. Stones only slow down. A well drawn arrow cuts through wind and any spell in its way.'], ['RF', 'Molten', 'Fire that meets a stone turns it into lava, still flying the stone\'s way.'], ['RW', 'Mud', 'Water that meets a stone drops as a sticky pool. A wall broken by fire leaves lava, by water mud.'], ['AF', 'Fanned', 'Wind on a lava pool makes it bigger. Fire bakes mud dry.'], ['F', 'Set off', 'An arrow or a stronger spell makes a fireball explode in the air.']];
+  $('sp').innerHTML = rows.map(k => { const s = spell(P + k), mixed = myClass !== 'mage' && k === 'AF'; return `<div class="s"><div>${[...k].map(icon).join('')}</div><div><b>${mixed ? 'Any two elements' : s.n}</b>${s.cost ? ', ' + (mixed ? 'both costs' : s.cost + ' mana') : ''}<br>${mixed ? 'Mix two different ones to get both effects.' : s.t}</div></div>`; }).join('') + '<div class="s"><div></div><div><b>Perfect dodge</b><br>Dash (Shift) just before something hits you to get 25 mana back.</div></div>' + { mage: '', sword: '<div class="s"><div></div><div><b>Shield</b><br>Hold right click. Stops most damage from the front and drains mana. Raise it just before a hit for a perfect block: no damage, mana back, and a nearby attacker is stunned.</div></div>', bow: '<div class="s"><div></div><div><b>Aim</b><br>Hold right click to zoom. You walk slower while the bow is drawn.</div></div>' }[myClass] + '<h2 style="grid-column:1/-1;margin:10px 0 0">When spells meet</h2>' + REACT.map(([k, n, t]) => `<div class="s"><div>${[...k].map(icon).join('')}</div><div><b>${n}</b><br>${t}</div></div>`).join('') + '<div class="s"><div></div><div><b>Joining</b><br>In the dungeon, single elements from two friends that touch in the air become the mixed spell, 25% stronger. Otherwise the heavier spell breaks through, weakened.</div></div>';
 }
 $('train').innerHTML = ELS.map((e, i) => `<div class="train" style="--k:var(--${e})">${icon(e)}<b>${EL[e].n}</b><button id="m${i}" aria-label="Less ${EL[e].n}">&minus;</button><span class="pips"><i></i><i></i><i></i></span><button id="p${i}" aria-label="More ${EL[e].n}">+</button><span id="k${i}"></span></div>`).join('');
 function drawBuild() {
@@ -1139,7 +1186,7 @@ function frame(now) {
 document.body.dataset.ready = 1; requestAnimationFrame(frame);
 const arenaThings = scene.children.filter(o => o !== me.m.g && o !== bot.m.g && o !== rival.m.g && !o.isPoints && !POOL.slash.some(s => s.o === o) && !POOL.ring.some(s => s.o === o) && !lights.includes(o));
 /* Everything dungeon.js needs. Functions and tables are shared as they are; things that change are read and set through here. */
-window.engine = { T, V, rnd, clamp, lin, mat, add, paint, Kit, scene, cam, ren, canvas, softTex, puffTex, stoneTex, stoneMat, smoke, glow, burst, ringFx, slashFx, lights, clock, NOISE, FX, SHAPE, SEAL, TINT, EL, ELS, icon, SPELLS, CLASS, spell, els, looks, Actor, Runes, figure, me, bot, rival, fwd, clearLine, touches, floorAt, obst, shots, zones, swings, throwShots, conjure, strike, snd, number, label, say, look, keys, clearWorld, closeMenu, openMenu, lock, audio, f2, num, store, deck, book, coarse, calm, arenaThings, $,
+window.engine = { T, V, glide, rnd, clamp, lin, mat, add, paint, Kit, scene, cam, ren, canvas, softTex, puffTex, stoneTex, stoneMat, smoke, glow, burst, ringFx, slashFx, lights, clock, NOISE, FX, SHAPE, SEAL, TINT, EL, ELS, icon, SPELLS, CLASS, spell, els, looks, Actor, Runes, figure, me, bot, rival, fwd, clearLine, touches, floorAt, obst, shots, zones, swings, throwShots, conjure, strike, snd, number, label, say, look, keys, clearWorld, closeMenu, openMenu, lock, audio, f2, num, store, deck, book, coarse, calm, arenaThings, $,
   get W() { return W; }, set W(v) { W = v; }, get mode() { return mode; }, set mode(v) { mode = v; }, get phase() { return phase; }, set phase(v) { phase = v; }, get room() { return room; }, get paused() { return paused; }, get myClass() { return myClass; }, get build() { return build; },
   set shake(v) { shake = Math.max(shake, v); }, set freeze(v) { freeze = Math.max(freeze, v); }, set flash(v) { flash = v; }, resetSel() { sel = []; fresh = true; me.sel = ''; deck(); }, sceneOf(a) { return a.m.g; } };
 window.duel = { me, bot, rival, step, look, pick, fire, cast, obst, shots, zones, render: () => ren.render(scene, cam), swings, spell, attack, setAuto: v => auto = v, quake, ground, chunkAt, safeR, crowd, get freeze() { return freeze; }, get foe() { return foe; }, get phase() { return phase; }, get live() { return live; }, get phaseT() { return phaseT; }, set phaseT(v) { phaseT = v; } }; // for tests and tinkering in the console
