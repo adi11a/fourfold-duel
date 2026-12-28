@@ -97,7 +97,9 @@ const safeR = () => { for (const b of BANDS) if (quake.value < b.at - WARN) retu
 
 /* ---------- 2. scene ---------- */
 const canvas = $('c');
-const ren = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+let ren; try { ren = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) {
+  $('lead').textContent = 'This browser cannot show 3D graphics. Open the game in Chrome or Edge on a computer, and check that "Use graphics acceleration" is on in the browser settings.'; for (const b of document.querySelectorAll('#wrap button')) b.disabled = true; throw e;
+}
 let pr = Math.min(devicePixelRatio || 1, 1.75);
 ren.outputEncoding = T.sRGBEncoding; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = .95;
 ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap;
