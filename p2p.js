@@ -1,45 +1,114 @@
 'use strict';
 /* Stand-alone online play: gives the game the same "room" it has on claude.ai, but over a direct
-   browser-to-browser link (WebRTC). The public PeerJS server only introduces the two players. */
+   browser-to-browser link (WebRTC). The public PeerJS server only introduces the players. */
 {
-  const field = document.getElementById('code'), ID = c => 'fourfold-duel-v5-' + c, LET = 'ABCDEFGHJKMNPRSTUVWXYZ', me = Math.random().toString(36).slice(2, 12);
+  const field = document.getElementById('code'), ID = c => 'fourfold-duel-v6-' + c, LET = 'ABCDEFGHJKMNPRSTUVWXYZ';
+  function idOf(text) { // SHA-256, first 16 hex digits (crypto.subtle is missing on some pages opened from a file)
+    const K = [], H = [], rot = (x, n) => x >>> n | x << 32 - n, frac = x => (x - Math.floor(x)) * 4294967296 | 0; for (let n = 2; K.length < 64; n++) { let prime = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) prime = false; if (prime) { if (H.length < 8) H.push(frac(Math.sqrt(n))); K.push(frac(Math.cbrt(n))); } }
+    const b = new TextEncoder().encode(text), m = new Uint8Array((b.length + 72 >> 6) * 64), v = new DataView(m.buffer); m.set(b); m[b.length] = 128; v.setUint32(m.length - 4, b.length * 8);
+    for (let o = 0; o < m.length; o += 64) {
+      const w = Array.from({ length: 16 }, (_, i) => v.getInt32(o + i * 4)); let [a, B, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) { if (i > 15) { const x = w[i - 15], y = w[i - 2]; w[i] = w[i - 16] + w[i - 7] + (rot(x, 7) ^ rot(x, 18) ^ x >>> 3) + (rot(y, 17) ^ rot(y, 19) ^ y >>> 10) | 0; } const t = h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + (e & f ^ ~e & g) + K[i] + w[i] | 0, u = (rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + (a & B ^ a & c ^ B & c) | 0; h = g; g = f; f = e; e = d + t | 0; d = c; c = B; B = a; a = t + u | 0; }
+      [a, B, c, d, e, f, g, h].forEach((x, i) => H[i] = H[i] + x | 0);
+    }
+    return H.slice(0, 2).map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+  }
+  const secret = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join(''), me = idOf(secret); // my id is made from my secret, so only I can claim it, also at a new hub
   const read = () => field.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
   field.value = (location.hash.slice(1) || Array.from({ length: 5 }, () => LET[Math.random() * LET.length | 0]).join('')).toUpperCase(); field.value = read();
   const web = location.protocol.startsWith('http'), invited = web && location.hash.length > 1, inviteUrl = () => location.origin + location.pathname + '#' + read(), btn = document.getElementById('invite');
   if (btn && web) { btn.hidden = false; btn.onclick = async () => { const u = inviteUrl(); history.replaceState(null, '', u); try { await navigator.clipboard.writeText(u); btn.textContent = 'Link copied'; } catch { btn.textContent = u; btn.style.userSelect = 'text'; } setTimeout(() => btn.textContent = 'Copy invite link', 4000); }; }
   if (invited) document.getElementById('online').textContent = 'Join the duel';
-  let mine = {}, theirs = null, peer = null, conn = null, on = false, seq = 0, seen = 0, heard = 0, dirty = false, retry = 0, run = 0; const cbs = [];
-  const net = window.p2p = { status: '' }, list = () => [{ peer: me, sameTab: true, isMe: true, kind: 'viewer', presence: mine }, ...(theirs ? [theirs] : [])], tell = () => cbs.forEach(f => f({ peers: list() }));
-  const again = (ms, why) => { net.status = why; clearTimeout(retry); if (on) retry = setTimeout(start, ms + Math.random() * 1200); };
-  function drop() { conn = null; if (theirs) { theirs = null; tell(); } }
-  function attach(c, guest) {
-    conn = c; seen = 0; let up = false; heard = Date.now();
-    c.on('open', () => { up = true; heard = Date.now(); net.status = ''; post(); });
-    c.on('data', d => { if (c !== conn || !d || typeof d !== 'object' || !(d.n > seen) || typeof d.p !== 'object' || !d.p) return; seen = d.n; heard = Date.now(); theirs = { peer: String(d.id).slice(0, 20), sameTab: false, isMe: false, kind: 'viewer', presence: d.p }; tell(); });
-    const end = () => { if (c !== conn) return; drop(); if (guest) again(800, 'Connection lost. Reconnecting...'); else net.status = waiting(); };
-    c.on('close', end); c.on('error', end);
-    setTimeout(() => { if (c === conn && !up) { c.close(); drop(); again(2500, 'Found your friend, but the direct connection failed. Trying again. If this repeats, one of you should try another network, such as a phone hotspot.'); } }, 15000);
+  /* Up to 4 players in a star: whoever holds the room name is the hub, the others (guests) connect to it and it passes states on.
+     guest -> hub    { hi: secret } once, then { n, p }          the hub works out the sender's id from the secret, so nobody can speak for somebody else
+     hub -> guest    { s: [[id, n, presence], ...], r: [ids] }   only states that are new for this guest; r = everyone in the room; or { full: 1 }
+     n only grows, so the newest state wins whatever the order. PeerJS channels resend lost packets; to keep that from piling up,
+     a state waits while older data is still queued (JAM), and then the newest one goes. Big states (LARGE) travel alone and only on
+     an empty line, so that on a bad network the leader's monsters do not hold up everybody's movements. */
+  const MAX = 4, TICK = 30, BEAT = 500, QUIET = 3500, LINGER = 1500, HOLD = 12000, JAM = 8000, LARGE = 1500, BIG = 6000, PACK = 12000; // ms, then bytes (PeerJS refuses messages over 16300)
+  let mine = {}, seq = 0, peer = null, link = null, hub = false, on = false, retry = 0, run = 0, known = false, full = false, lastOut = 0; const cbs = [], others = new Map(), guests = new Set();
+  const net = window.p2p = { status: '', max: MAX, get hub() { return hub; } }, list = () => [{ peer: me, sameTab: true, isMe: true, kind: 'viewer', presence: mine }, ...[...others].map(([id, o]) => ({ peer: id, sameTab: false, isMe: false, kind: 'viewer', presence: o.p }))], tell = () => cbs.forEach(f => f({ peers: list() }));
+  const enc = new TextEncoder(), bytes = o => enc.encode(JSON.stringify(o)).length, isObj = o => !!o && typeof o === 'object' && !Array.isArray(o), here = p => p.on === 1 || p.dg === 1;
+  const jammed = (c, size) => (c.dataChannel?.bufferedAmount || 0) > (size > LARGE ? 1000 : JAM), send = (c, o) => { try { c.send(o); return true; } catch { return false; } }, seated = () => [...guests].filter(g => g.id && g.c.open);
+  const again = (ms, why) => { net.status = why; clearTimeout(retry); if (on) retry = setTimeout(start, ms); }, soon = ms => ms + Math.random() * 1200;
+  function learn(id, n, p, size) { // a newer state of another player
+    if (id === me || !Number.isSafeInteger(n) || !isObj(p)) return false; const o = others.get(id); if (o) { o.gone = 0; if (n <= o.n) return false; } others.set(id, { n, p, size: size || bytes(p), gone: 0 }); return true;
   }
-  const waiting = () => `Room ${read()} is open. ${web ? 'Waiting for your friend to open the link.' : 'Your friend needs the same code and the same version (5).'} The bot will keep you busy.`;
-  function start() { // whoever takes the room name first waits in it, the other one calls
-    const r = ++run, code = read(); peer?.destroy(); drop(); if (!on) return; net.status = 'Connecting...';
-    const opt = { debug: 0, ...(window.P2P_TEST || {}) }, mk = id => { const p = id ? new Peer(id, opt) : new Peer(opt); p.on('error', e => { if (r === run) fail(e, id); }); p.on('disconnected', () => { if (r === run && !p.destroyed) setTimeout(() => { if (r === run && !p.destroyed && p.disconnected) p.reconnect(); }, 2000); }); return p; };
+  const leaveAt = (id, ms) => { const o = others.get(id); if (o && !o.gone) o.gone = Date.now() + ms; };
+  function cut() { for (const g of guests) { g.dead = true; g.c.close(); } guests.clear(); const l = link; link = null; hub = false; l?.c.close(); }
+  function unlink(l, ms, why) { if (l !== link) return; link = null; l.c.close(); leaveAt(l.hubId, LINGER); for (const id of others.keys()) leaveAt(id, HOLD); again(ms, why); } // the others are probably looking for a new hub too: keep them listed for a while
+
+  function flush(force) {
+    const now = Date.now(); lastOut = now;
+    if (link?.c.open) { if ((link.sent !== seq || now - link.at >= BEAT) && (force || !jammed(link.c, mySize)) && send(link.c, { n: seq, p: mine })) { link.sent = seq; link.at = now; } }
+    if (!hub) return; const r = [me, ...others.keys()], all = [[me, seq, mine, mySize], ...[...others].map(([id, o]) => [id, o.n, o.p, o.size])];
+    for (const g of guests) {
+      if (!g.id || !g.c.open || (!force && jammed(g.c, 0))) continue; const clear = force || !jammed(g.c, BIG), news = all.filter(s => s[0] !== g.id && g.sent.get(s[0]) !== s[1] && (clear || s[3] <= LARGE)).sort((a, b) => a[3] - b[3]); if (!news.length && now - g.at < BEAT) continue;
+      let s = [], size = 0; const out = () => { if (send(g.c, { s, r })) { g.at = now; for (const x of s) g.sent.set(x[0], x[1]); } s = []; size = 0; };
+      for (const x of news) { if (s.length && (x[3] > LARGE || size + x[3] > PACK)) out(); s.push(x.slice(0, 3)); size += x[3]; } if (s.length || !news.length) out();
+    }
+  }
+  const kick = () => { if (Date.now() - lastOut >= TICK) flush(); }; // incoming data drives the relay too, because timers of a hidden tab run only once a second
+  let mySize = 2;
+
+  function host(c) { // a guest calls the hub
+    if (guests.size >= MAX + 8) { c.close(); return; }
+    const g = { c, id: '', at: 0, heard: Date.now(), sent: new Map(), dead: false }; guests.add(g);
+    c.on('data', d => {
+      if (g.dead || !isObj(d)) return; g.heard = Date.now();
+      if (!g.id) {
+        if (typeof d.hi !== 'string' || d.hi.length !== 32) return; const id = idOf(d.hi); if (id === me) { end(); return; }
+        const old = [...guests].find(x => x.id === id); if (!old && seated().length >= MAX - 1) { g.dead = true; send(c, { full: 1 }); setTimeout(end, 1000); return; }
+        if (old) { old.dead = true; guests.delete(old); old.c.close(); } g.id = id; net.status = ''; flush(); return;
+      }
+      if (!isObj(d.p)) return; const size = bytes(d.p); if (size <= BIG && learn(g.id, d.n, d.p, size)) { tell(); kick(); }
+    });
+    const end = () => { if (!guests.delete(g)) return; g.dead = true; c.close(); if (g.id) leaveAt(g.id, LINGER); if (hub && !seated().length) net.status = waiting(); };
+    g.end = end; c.on('close', end); c.on('error', () => { if (!c.open) end(); });
+  }
+  function call(c) { // a guest's side of the same
+    const l = link = { c, hubId: '', at: 0, sent: -1, heard: Date.now(), since: 0 };
+    c.on('open', () => { if (l !== link) return; l.heard = l.since = Date.now(); send(c, { hi: secret }); flush(); });
+    c.on('data', d => {
+      if (l !== link || !isObj(d)) return; l.heard = Date.now();
+      if (d.full) { full = true; unlink(l, soon(1500), `This room is full (${MAX} players). You will join when a place is free.`); return; }
+      if (!Array.isArray(d.s) || !Array.isArray(d.r)) return; known = true; full = false; net.status = ''; l.hubId = String(d.r[0]); let news = false;
+      for (const s of d.s.slice(0, MAX * 2)) if (Array.isArray(s) && typeof s[0] === 'string' && s[0].length <= 20) news = learn(s[0], s[1], s[2]) || news;
+      for (const [id, o] of others) if (d.r.includes(id)) o.gone = 0; else if (!o.gone) { if (Date.now() - l.since > 5000) { others.delete(id); news = true; } else leaveAt(id, 5000); } // just after a change of hub, give the rest time to come back
+      if (news) tell();
+    });
+    const end = () => unlink(l, known ? Math.random() * 400 : soon(800), 'Connection lost. Reconnecting...'); c.on('close', end); c.on('error', () => { if (!c.open) end(); });
+    setTimeout(() => { if (l === link && !l.since) unlink(l, soon(known ? 300 : 2500), known ? 'Connection lost. Reconnecting...' : 'Found the room, but the direct connection failed. Trying again. If this repeats, one of you should try another network, such as a phone hotspot.'); }, known ? 7000 : 15000);
+  }
+  const waiting = () => `Room ${read()} is open. ${web ? 'Waiting for your friends to open the link.' : 'Your friends need the same code and the same version (6).'}${mine.on === 1 ? ' The bot will keep you busy.' : ''}`;
+  function start() { // whoever takes the room name first is the hub, the others call
+    const r = ++run, code = read(); clearTimeout(retry); cut(); peer?.destroy(); peer = null; if (!on) return; if (!full && !known) net.status = 'Connecting...';
+    const opt = { debug: 0, ...(window.P2P_TEST || {}) }, mk = id => { const p = id ? new Peer(id, opt) : new Peer(opt); p.on('error', e => { if (r === run && p === peer) fail(e, id); }); p.on('disconnected', () => { if (r === run && !p.destroyed) setTimeout(() => { if (r === run && !p.destroyed && p.disconnected) p.reconnect(); }, 2000); }); return p; };
     const fail = (e, id) => {
-      if (e.type === 'unavailable-id' && id) { peer = mk(); peer.on('open', () => { if (r === run) { net.status = 'Found the room. Connecting to your friend...'; attach(peer.connect(ID(code), { reliable: false, serialization: 'json' }), true); } }); return; }
-      if (conn?.open) return; // the introduction server is not needed once connected
-      again(e.type === 'peer-unavailable' ? 1500 : 3000, e.type === 'peer-unavailable' ? 'Connecting...' : 'Cannot reach the matchmaking server. Trying again...');
+      if (link?.c.open || seated().length) return; // the introduction server is not needed once connected
+      if (e.type === 'unavailable-id' && id && !hub) { peer.destroy(); peer = mk(); peer.on('open', () => { if (r !== run || link) return; if (!full && !known) net.status = 'Found the room. Connecting...'; call(peer.connect(ID(code), { reliable: false, serialization: 'json' })); }); return; }
+      const wait = e.type === 'peer-unavailable' || e.type === 'unavailable-id'; again(soon(wait ? known ? 200 : 1500 : 3000), full ? net.status : wait ? 'Connecting...' : 'Cannot reach the matchmaking server. Trying again...');
     };
-    peer = mk(ID(code)); peer.on('open', () => { if (r === run && !conn) net.status = waiting(); }); peer.on('connection', c => { if (r !== run || conn?.open) { c.on('open', () => c.close()); return; } attach(c, false); });
+    peer = mk(ID(code)); peer.on('open', () => { if (r === run) { hub = true; full = false; if (!seated().length) net.status = waiting(); } }); peer.on('connection', c => { if (r === run) host(c); else c.close(); });
   }
-  const post = () => { dirty = false; if (conn?.open) try { conn.send({ n: ++seq, id: me, p: mine }); } catch { } };
-  setInterval(() => { if (conn?.open && theirs && Date.now() - heard > 6000) conn.close(); }, 1000);
+  setInterval(() => flush(), 33);
+  let lastCheck = Date.now();
+  setInterval(() => {
+    const now = Date.now(), gap = now - lastCheck; lastCheck = now; if (gap > 3000) { for (const g of guests) g.heard = now; if (link) link.heard = now; return; } // this computer was asleep, not they
+    for (const g of [...guests]) if (now - g.heard > (g.id ? QUIET : 15000)) g.end();
+    if (link?.since && now - link.heard > QUIET) unlink(link, Math.random() * 400, 'Connection lost. Reconnecting...');
+    let news = false; for (const [id, o] of others) if (o.gone && now > o.gone) { others.delete(id); news = true; } if (news) tell();
+  }, 500);
   const room = {
-    hint: invited ? `You are invited to room ${read()}. Pick a fighter and press Join the duel.` : web ? 'Copy the invite link, send it to your friend, then press Play online.' : 'Version 5. Both need this version of the file. Enter the same room code, then both press Play online.', peers: list, onPeers: f => { cbs.push(f); setTimeout(tell, 0); },
+    hint: invited ? `You are invited to room ${read()}. Press Join the duel, or Enter the dungeon to go down with your friends.` : web ? 'Copy the invite link, send it to your friend, then press Duel online.' : 'Version 6. Everyone needs this version of the file. Enter the same room code, then all press Duel online.', peers: list, onPeers: f => { cbs.push(f); setTimeout(tell, 0); },
     presence: async p => {
-      mine = { ...mine, ...p }; for (const k in mine) if (mine[k] === null) delete mine[k];
-      const want = mine.on === 1; if (want && !on) { on = true; field.value = read(); start(); } else if (!want && on) { post(); on = false; clearTimeout(retry); net.status = ''; const q = peer; run++; setTimeout(() => { q?.destroy(); if (!on) drop(); }, 250); }
-      if (!dirty) { dirty = true; setTimeout(post, 30); }
+      const next = { ...mine, ...p }; for (const k in next) if (next[k] === null) delete next[k];
+      const size = bytes(next); if (size > BIG) throw new Error(`presence is too big: ${size} bytes, the limit is ${BIG}`); mine = next; mySize = size; seq++;
+      const want = here(mine); if (want && !on) { on = true; known = full = false; field.value = read(); start(); }
+      else if (!want && on) { flush(true); on = false; clearTimeout(retry); net.status = ''; const q = peer, r = ++run; setTimeout(() => { q?.destroy(); if (r === run) { cut(); peer = null; others.clear(); tell(); } }, 250); }
+      else kick();
     }
   };
+  addEventListener('pagehide', () => { if (on) { room.presence({ on: null, dg: null }); peer?.destroy(); } }); // closing or reloading frees my place, or the room name, at once
   window.claude = { use: async n => n === 'room' ? room : null };
 }

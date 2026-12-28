@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fourfold Duel</title>
-<meta name="description" content="A free 3D gladiator duel in the browser: sword, bow or magic, for two players online.">
+<meta name="description" content="A free 3D gladiator duel in the browser: sword, bow or magic, for two players online, and a co-op dungeon for up to four.">
 <!-- library and fonts are the page's own files, so it connects to no other site -->
 <style>
 @font-face{font-family:"Germania One";src:url(title.woff2);font-display:swap}@font-face{font-family:"Alegreya Sans";font-weight:400 600;src:url(body500.woff2);font-display:swap}@font-face{font-family:"Alegreya Sans";font-weight:700 900;src:url(body800.woff2);font-display:swap}
@@ -109,7 +109,7 @@ label.f{display:flex;align-items:center;gap:12px;margin-bottom:12px;font-weight:
 <div id="menu"><div id="wrap">
   <section>
     <h1 id="title">Fourfold Duel</h1>
-    <p id="lead">Pick a fighter, mix the elements, and break your friend's armor or throw them into the pit. First to five rounds.</p>
+    <p id="lead">Pick a fighter, mix the elements, and break your friend's armor or throw them into the pit. Or go down into the dungeon together.</p>
     <label class="f" for="code">Room code<input id="code" maxlength="8" autocomplete="off" spellcheck="false"></label>
     <label class="f" for="nick">Name<input id="nick" maxlength="16" autocomplete="off"></label>
     <div id="cls" role="group" aria-label="Fighter"><button id="c-mage">Mage</button><button id="c-sword">Swordsman</button><button id="c-bow">Bowman</button></div>
@@ -118,7 +118,7 @@ label.f{display:flex;align-items:center;gap:12px;margin-bottom:12px;font-weight:
     <div id="train"></div>
     <label class="f" for="diff" style="margin-top:14px">Bot<select id="diff"><option value="0">Easy</option><option value="1" selected>Normal</option><option value="2">Hard</option></select><select id="bcls" aria-label="Bot class"><option value="any">Any class</option><option value="mage">Mage</option><option value="sword">Swordsman</option><option value="bow">Bowman</option></select></label>
     <div id="acts">
-      <button id="online" class="main">Play online</button><button id="solo">Train against the bot</button>
+      <button id="online" class="main">Duel online</button><button id="delve">Enter the dungeon</button><button id="solo">Train against the bot</button>
       <button id="resume" class="main" hidden>Resume</button><button id="again" class="main" hidden>Rematch</button><button id="leave" hidden>Leave duel</button>
       <button id="invite" hidden>Copy invite link</button>
     </div>
@@ -129,8 +129,10 @@ label.f{display:flex;align-items:center;gap:12px;margin-bottom:12px;font-weight:
 
 <script src="three.min.js?v=7a7802bf"></script>
 <script src="peerjs.min.js?v=71b71452"></script>
-<script src="p2p.js?v=202d5b65"></script>
-<script src="game.js?v=2d0164bb"></script>
+<script src="p2p.js?v=5b08418a"></script>
+<script src="game.js?v=83678ac4"></script>
 
+<script src="dungeon_art.js?v=54bf12cf"></script>
+<script src="dungeon.js?v=b5c7a8d3"></script>
 </body>
 </html>
