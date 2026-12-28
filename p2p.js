@@ -2,7 +2,7 @@
 /* Stand-alone online play: gives the game the same "room" it has on claude.ai, but over a direct
    browser-to-browser link (WebRTC). The public PeerJS server only introduces the players. */
 {
-  const field = document.getElementById('code'), ID = c => 'fourfold-duel-v6-' + c, LET = 'ABCDEFGHJKMNPRSTUVWXYZ';
+  const field = document.getElementById('code'), ID = c => 'fourfold-duel-v7-' + c, LET = 'ABCDEFGHJKMNPRSTUVWXYZ';
   function idOf(text) { // SHA-256, first 16 hex digits (crypto.subtle is missing on some pages opened from a file)
     const K = [], H = [], rot = (x, n) => x >>> n | x << 32 - n, frac = x => (x - Math.floor(x)) * 4294967296 | 0; for (let n = 2; K.length < 64; n++) { let prime = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) prime = false; if (prime) { if (H.length < 8) H.push(frac(Math.sqrt(n))); K.push(frac(Math.cbrt(n))); } }
     const b = new TextEncoder().encode(text), m = new Uint8Array((b.length + 72 >> 6) * 64), v = new DataView(m.buffer); m.set(b); m[b.length] = 128; v.setUint32(m.length - 4, b.length * 8);
@@ -80,7 +80,7 @@
     const end = () => unlink(l, known ? Math.random() * 400 : soon(800), 'Connection lost. Reconnecting...'); c.on('close', end); c.on('error', () => { if (!c.open) end(); });
     setTimeout(() => { if (l === link && !l.since) unlink(l, soon(known ? 300 : 2500), known ? 'Connection lost. Reconnecting...' : 'Found the room, but the direct connection failed. Trying again. If this repeats, one of you should try another network, such as a phone hotspot.'); }, known ? 7000 : 15000);
   }
-  const waiting = () => `Room ${read()} is open. ${web ? 'Waiting for your friends to open the link.' : 'Your friends need the same code and the same version (6).'}${mine.on === 1 ? ' The bot will keep you busy.' : ''}`;
+  const waiting = () => `Room ${read()} is open. ${web ? 'Waiting for your friends to open the link.' : 'Your friends need the same code and the same version (7).'}${mine.on === 1 ? ' The bot will keep you busy.' : ''}`;
   function start() { // whoever takes the room name first is the hub, the others call
     const r = ++run, code = read(); clearTimeout(retry); cut(); peer?.destroy(); peer = null; if (!on) return; if (!full && !known) net.status = 'Connecting...';
     const opt = { debug: 0, ...(window.P2P_TEST || {}) }, mk = id => { const p = id ? new Peer(id, opt) : new Peer(opt); p.on('error', e => { if (r === run && p === peer) fail(e, id); }); p.on('disconnected', () => { if (r === run && !p.destroyed) setTimeout(() => { if (r === run && !p.destroyed && p.disconnected) p.reconnect(); }, 2000); }); return p; };
