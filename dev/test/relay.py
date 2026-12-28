@@ -13,7 +13,7 @@ async def main():
       q.on('pageerror',lambda e:print('ERR',name,e)); await q.goto('http://127.0.0.1:8098/'); await q.wait_for_function('document.body.dataset.ready'); await q.evaluate(STEP)
       if code: await q.fill('#code',code)
       await q.fill('#nick',name); return q
-    a=await pg(None,'Adilla'); code=await a.input_value('#code'); await a.click('#online'); await a.wait_for_timeout(1500)
+    a=await pg(None,'Host'); code=await a.input_value('#code'); await a.click('#online'); await a.wait_for_timeout(1500)
     f=await pg(code,'Friend'); await f.click('#online'); t=time.time()
     await a.wait_for_function('duel.live',timeout=30000); await f.wait_for_function('duel.live',timeout=30000); print('paired via relay in',round(time.time()-t,1),await a.evaluate(S),await f.evaluate(S),await a.evaluate('duel.foe.name'))
     await a.evaluate("setInterval(()=>{duel.me.mana=100;if(duel.foe.kind==='net')duel.cast(duel.me,'AF',duel.foe.eye.sub(duel.me.eye).normalize())},50)"); await a.wait_for_function("duel.me.deaths+duel.foe.deaths>0",timeout=90000); await a.wait_for_timeout(1000); print('hits land',await a.evaluate(S),await f.evaluate(S),'score',await a.evaluate('duel.foe.deaths'),await f.evaluate('duel.me.deaths'))
