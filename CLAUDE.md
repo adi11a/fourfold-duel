@@ -2,6 +2,7 @@
 
 Browser game, plain scripts, no framework, three.js r128 as the global `THREE`. Everything (models, textures, sounds) is made in code.
 
+- Current state, open questions and ideas: `dev/HANDOFF.md`.
 - If the task is the island, read `dev/BRIEF.md` first. It answers most questions, so do not read whole source files: `game.js` and `dungeon.js` have very long lines. Search for a name and read only those lines (`grep -n "floorAt" game.js | cut -c1-400`).
 - `index.html` is generated. Edit `dev/index.src.html`, then run `python3 dev/build.py`. Run it after changing any `.js` file too, or players keep the old cached copy.
 - Tests: `cd dev/test && npm install && pip install playwright pillow && playwright install chromium`, then run from the repository root:

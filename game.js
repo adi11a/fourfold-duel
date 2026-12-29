@@ -534,10 +534,47 @@ class Runes {
 }
 const TINT = { W: lin(0x35a8ff), F: lin(0xff4a10), A: lin(0x7dffc4), R: lin(0xffa52e) }; // purer than the UI colours: runes are thin and sit on pale stone
 
-function figure(robe, trim, cls = 'mage') { // facing -z; every limb is one mesh. Gladiators: 'sword' murmillo, 'bow' sagittarius, 'mage' masked oracle
+/* Second looks, one per class. Only clothes: same size, same reach, same rules. `own` is the player's colour, worn as a sash. */
+const SKINS = { mage: { n: 'Lamplighter', c: [0x5f7a3a, 0xd9a441, 0xc08a3a] }, sword: { n: 'Bell-Founder', c: [0xa8553a, 0xe0a04a, 0xb9853f] }, bow: { n: 'Kite Runner', c: [0xe8a22c, 0xf3ead6, 0x1f7f86] } };
+const OUTFIT = {
+  mage({ T0, h, k, own, skin, skin2, robe, trim, metal, metal2, hide, hide2, linen, lathe, flat, cyl, box, ball }) { // a village lamplighter: straw hat, patched coat, scarf, big moustache
+    const PATCH = [0x7d9148, 0x4c6a4a, 0xa0803c, 0x6b5a34, 0x8a5a38, 0x3f6058];
+    T0.put(flat(lathe([[.19, 1.6], [.33, 1.49], [.33, 1.28], [.29, 1.02], [.37, .7], [.45, .3]], 12), .84), robe, 0, 0, 0, { jit: .05 }).put(flat(lathe([[.3, .5], [.33, .12]], 10), .85), hide2);
+    for (let i = 0; i < 15; i++) { const a = i * 2.4 + .3, y = .4 + (i * .37 % 1) * .95, r = y > 1 ? .295 : .285 + (1.02 - y) * .2; T0.put(box(.15, .15, .02), PATCH[i % 6], Math.sin(a) * r, y, Math.cos(a) * r * .84, { ry: a, rz: (i % 3 - 1) * .1 }); }
+    T0.put(box(.035, 1, .03), hide2, 0, .82, -.31, { rx: -.09 }); for (let i = 0; i < 4; i++) T0.put(ball(.03), trim, .07, 1.36 - i * .16, -.262 - (i > 1 ? .015 * i : 0));
+    T0.put(flat(cyl(.31, .32, .09, 12), .86), own, 0, 1.02, 0).put(box(.09, .34, .03), own, -.2, .86, -.27, { rz: .12 }).put(box(.2, .2, .1), hide, .33, .88, -.06, { rz: -.1 }).put(box(.21, .07, .11), hide2, .33, .96, -.06, { rz: -.1 }).put(box(.045, .74, .025), hide2, .02, 1.28, -.268, { rz: -.75 }) // sash, satchel and its strap
+      .put(new T.TorusGeometry(.15, .06, 5, 10), 0xc8553a, 0, 1.6, 0, { rx: 1.57 }).put(box(.1, .3, .04), 0xc8553a, -.13, 1.44, -.245, { rz: -.12, rx: .12 }).put(box(.1, .03, .045), 0xe4d8be, -.147, 1.32, -.262, { rz: -.12, rx: .12 });
+    h.put(ball(.17, 1, 1.12, 1), skin, 0, -.01, 0, { jit: .02 }).put(ball(.04, 1, 1, 1.3), skin2, 0, -.02, -.175).put(ball(.075, 1.2, .55, .6), 0x5a3620, -.06, -.075, -.16, { rz: .35 }).put(ball(.075, 1.2, .55, .6), 0x5a3620, .06, -.075, -.16, { rz: -.35 }).put(box(.075, .022, .03), 0x5a3620, -.07, .065, -.155, { rz: .18 }).put(box(.075, .022, .03), 0x5a3620, .07, .065, -.155, { rz: -.18 }).put(ball(.165, 1.05, .8, .9), 0x5a3620, 0, .0, .05)
+      .put(lathe([[.52, .02], [.36, .1], [.2, .13]], 14), 0xdcb866, 0, 0, 0, { rx: .06, jit: .09 }).put(lathe([[.2, .13], [.185, .26], [.1, .31], [0, .32]], 12), 0xcfa853, 0, 0, 0, { rx: .06, jit: .09 }).put(cyl(.207, .212, .05, 12), own, 0, .16, 0, { rx: .06 }).put(box(.02, .22, .05), 0xd4e0c0, .2, .25, .02, { rz: -.35 }); // hat, band and a feather
+    k.put(cyl(.035, .04, 1.9, 6), 0x7a5230, .2, 1.3, .31, { rz: -.32 }).put(cyl(.05, .05, .06, 6), metal, .46, 2.06, .31, { rz: -.32 }); for (let i = 0; i < 5; i++) { const a = .3 + i * .55; k.put(cyl(.028, .03, .13, 5), 0x7a5230, .63 - Math.cos(a - .3) * .14, 2.2 + Math.sin(a) * .13, .31, { rz: -a + .5 }); } // crook across the back
+    k.put(cyl(.012, .012, .16, 4), metal2, .76, 2.16, .31).put(cyl(.03, .12, .09, 6), metal, .76, 2.05, .31).put(cyl(.12, .12, .025, 6), metal2, .76, 1.76, .31); for (let i = 0; i < 4; i++) k.put(box(.018, .25, .018), metal, .76 + Math.sin(i * 1.571 + .78) * .1, 1.89, .31 + Math.cos(i * 1.571 + .78) * .1);
+  },
+  sword({ T0, h, own, skin, skin2, robe, trim, metal, hide, hide2, linen, lathe, flat, cyl, box, ball }) { // an old bronze founder: bald, long braided beard, scorched clay apron, tools on the belt
+    const hair = 0xb5441c; T0.put(flat(cyl(.36, .31, .52, 10), .74), linen, 0, 1.27, 0, { jit: .05 }).put(ball(.33, 1, .8, .86), linen, 0, 1.04, -.03, { jit: .04 }).put(flat(cyl(.17, .35, .13, 9), .76), linen, 0, 1.56, 0).put(cyl(.115, .13, .16, 7), skin2, 0, 1.6, 0);
+    T0.put(flat(lathe([[.32, .95], [.37, .72], [.39, .56]], 11), .84), hide2).put(box(.4, .44, .035), robe, 0, 1.24, -.3, { rx: -.06 }).put(box(.5, .56, .035), robe, 0, .74, -.355, { rx: .05 }).put(box(.5, .05, .045), hide, 0, .47, -.37); // apron
+    for (const [x, y, w] of [[-.12, .66, .1], [.1, .82, .07], [.05, 1.15, .06], [-.08, 1.32, .05]]) T0.put(box(w, w * .7, .012), 0x5a2c20, x, y, y > 1 ? -.322 : -.378, { rz: x * 5 }); // burns
+    for (const s of [-1, 1]) T0.put(box(.05, .5, .03), hide2, .15 * s, 1.47, -.21, { rx: .75 }).put(box(.05, .6, .03), hide2, .15 * s, 1.32, .24);
+    T0.put(flat(cyl(.355, .36, .1, 12), .86), own, 0, .97, 0).put(ball(.05), metal, 0, .97, -.32).put(cyl(.018, .018, .3, 5), 0x7a5230, -.33, .84, -.12).put(box(.13, .07, .07), 0x6c6a70, -.33, 1, -.12).put(cyl(.022, .022, .3, 5), 0x4a4a50, .34, .85, -.1, { rz: .15 }); // sash, hammer, tongs
+    h.put(ball(.175, 1, 1.1, 1), skin, 0, .02, 0, { jit: .02 }).put(ball(.05, 1, .9, 1.2), skin2, 0, -.01, -.18).put(ball(.045), skin2, -.175, -.01, .01).put(ball(.045), skin2, .175, -.01, .01).put(box(.1, .035, .05), hair, -.075, .075, -.165, { rz: -.2 }).put(box(.1, .035, .05), hair, .075, .075, -.165, { rz: .2 })
+      .put(ball(.17, 1.05, .85, .8), hair, 0, -.12, -.05).put(ball(.07, 1.3, .5, .6), hair, -.055, -.065, -.17, { rz: .3 }).put(ball(.07, 1.3, .5, .6), hair, .055, -.065, -.17, { rz: -.3 });
+    for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) h.put(ball(.068 - i * .006, 1, .95, .9), i & 1 ? 0xc9551f : hair, s * (.07 + i * .012), -.2 - i * .085, [-.24, -.31, -.36, -.375][i]); h.put(cyl(.045, .045, .045, 7), metal, s * .12, -.535, -.38).put(ball(.045, 1, 1.2, 1), 0xc9551f, s * .122, -.585, -.38); } h.put(ball(.1, 1.1, .8, .8), hair, 0, -.17, -.17); // two braids with bronze rings
+    h.put(cyl(.182, .182, .045, 10), hide2, 0, .1, 0, { rx: -.1 }).put(cyl(.05, .05, .05, 8), metal, -.075, .16, -.165, { rx: 1.4 }).put(cyl(.05, .05, .05, 8), metal, .075, .16, -.165, { rx: 1.4 }).put(cyl(.036, .036, .055, 8), 0x274650, -.075, .16, -.167, { rx: 1.4 }).put(cyl(.036, .036, .055, 8), 0x274650, .075, .16, -.167, { rx: 1.4 }); // smelting goggles pushed up
+  },
+  bow({ T0, h, k, own, skin, skin2, robe, trim, metal, hide, hide2, linen, lathe, flat, cyl, box, ball }) { // a harbour signaller: short saffron jacket, wide teal trousers, flags on her back
+    const hair = 0x17131a; T0.put(flat(cyl(.275, .2, .5, 10), .72), linen, 0, 1.27, 0).put(flat(lathe([[.13, 1.6], [.29, 1.5], [.29, 1.3], [.255, 1.12]], 10, 1.1), .78), robe).put(cyl(.075, .09, .16, 7), skin2, 0, 1.6, 0).put(flat(lathe([[.262, 1.16], [.257, 1.11]], 10, 1.1), .8), trim).put(flat(lathe([[.15, 1.64], [.17, 1.55]], 9, .9), 1), trim);
+    T0.put(flat(lathe([[.2, 1.08], [.27, .9], [.3, .74]], 10), .84), metal).put(flat(cyl(.22, .235, .11, 10), .82), own, 0, 1.04, 0).put(box(.08, .32, .025), own, .2, .88, -.17, { rz: .15 }).put(cyl(.05, .05, .2, 8), 0xb9853f, -.24, .93, -.1, { rx: 1.3 }).put(cyl(.06, .05, .05, 8), hide2, -.24, .96, -.21, { rx: 1.3 }); // sash and spyglass
+    for (const s of [-1, 1]) T0.put(box(.045, .55, .03), hide2, .07 * s, 1.32, -.21, { rz: .5 * s });
+    h.put(ball(.16, .96, 1.08, 1), skin, 0, -.01, 0, { jit: .02 }).put(ball(.03, 1, 1, 1.2), skin2, 0, -.025, -.165).put(box(.06, .018, .02), 0x8c3f38, 0, -.09, -.158).put(box(.065, .016, .025), hair, -.065, .062, -.15, { rz: .1 }).put(box(.065, .016, .025), hair, .065, .062, -.15, { rz: -.1 });
+    for (let i = 0; i < 26; i++) { const a = i * 2.39996, y = 1 - i / 25 * 1.25, r = Math.sqrt(Math.max(0, 1 - y * y)), x = Math.sin(a) * r, z = Math.cos(a) * r; if (z < -.5 && y < .45) continue; h.put(ball(.068 + (i % 3) * .008), i % 4 ? hair : 0x2a2230, x * .165, .05 + y * .15, z * .165 + .015); } // cropped curls
+    h.put(new T.TorusGeometry(.172, .02, 4, 14), trim, 0, .08, 0, { rx: 1.45 }).put(ball(.022), 0xb9853f, -.165, -.06, -.02).put(ball(.022), 0xb9853f, .165, -.06, -.02);
+    const F = [[-1, 0xd8452f, 0xf3ead6], [1, 0x1f7f86, 0xe8a22c]]; for (const [s, a, b] of F) { k.put(cyl(.014, .016, 1.15, 5), 0x7a5230, .22 * s, 1.72, .25, { rz: -.3 * s }).put(ball(.03), 0xb9853f, .39 * s, 2.28, .25); for (let i = 0; i < 4; i++) k.put(box(.36, .085, .012), i & 1 ? b : a, (.55 - i * .026) * s, 2.18 - i * .083 - .055, .25 + .012 * i, { rz: -.3 * s, ry: .25 * s }); } // two striped signal flags
+    k.put(cyl(.085, .07, .5, 8), hide, .02, 1.28, .26, { rz: -.35 }).put(cyl(.09, .09, .05, 8), trim, .1, 1.5, .26, { rz: -.35 }).put(box(.015, .2, .06), 0xd8452f, .15, 1.62, .24, { rz: -.35 }).put(box(.015, .2, .06), linen, .1, 1.64, .29, { rz: -.3 });
+  }
+};
+function figure(robe, trim, cls = 'mage', alt = 0) { // facing -z; every limb is one mesh. Gladiators: 'sword' murmillo, 'bow' sagittarius, 'mage' masked oracle
   const shade = (c, k) => new T.Color(c).multiplyScalar(k).getHex(), blend = (c, d, k) => new T.Color(c).lerp(new T.Color(d), k).getHex(), warm = robe !== 0x3f7d3a && (robe >> 16 & 255) > (robe & 255);
   const livery = robe === 0x5b3a9e ? [0x6a45b8, 0xcfd8e6, 0xa9b4c4] : robe === 0x3f7d3a ? [0x3f8a3c, 0xd98a4e, 0xb8703c] : warm ? [0xa3222f, 0xd08a50, 0xb06a3a] : [0x178291, 0xf2bf4e, 0xd9a441]; // robe, trim, metal: violet and silver, green and copper, crimson and bronze, teal and gold
-  [robe, trim] = livery;
+  const own = livery[0]; if (alt) livery.splice(0, 3, ...SKINS[cls].c); [robe, trim] = livery;
   const knight = cls === 'sword', archer = cls === 'bow', dark = shade(robe, .55), bright = blend(robe, 0xffffff, .16), metal = livery[2], metal2 = shade(metal, .66), skin = warm ? 0xa8683f : 0xc98a5c, skin2 = shade(skin, .86), hide = 0x6f4528, hide2 = 0x432718, linen = 0xe4d8be, black = 0x0b0910;
   const M = mat(0xffffff, { vertexColors: true, side: T.DoubleSide, roughness: knight ? .55 : .75 }), rim = lin(trim);
   M.onBeforeCompile = s => { s.uniforms.rim = { value: rim }; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec3 rim;void main() {').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=rim*.3*pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);'); }; // thin bright outline, keeps the figure readable
@@ -549,7 +586,8 @@ function figure(robe, trim, cls = 'mage') { // facing -z; every limb is one mesh
   const chest = (kit, w) => kit.put(flat(cyl(.33 * w, .225 * w, .5, 10), .7), skin, 0, 1.27, 0, { jit: .02 }).put(ball(.15 * w, 1.1, .78, .6), skin, -.13 * w, 1.38, -.165 * w, { jit: .02 }).put(ball(.15 * w, 1.1, .78, .6), skin, .13 * w, 1.38, -.165 * w, { jit: .02 }).put(flat(cyl(.15, .31 * w, .12, 9), .75), skin2, 0, 1.55, 0, { jit: .02 }).put(cyl(.095, .11, .16, 7), skin2, 0, 1.6, 0); // bare, muscular
   const T0 = new Kit(), h = new Kit();
 
-  if (knight) {
+  if (alt) OUTFIT[cls]({ T0, h, k: T0, own, skin, skin2, robe, trim, metal, metal2, hide, hide2, linen, lathe, flat, cyl, box, ball });
+  else if (knight) {
     chest(T0, 1.08); for (const y of [1.08, 1.17, 1.26]) for (const s of [-1, 1]) T0.put(ball(.055, 1.15, .8, .6), skin2, .055 * s, y, -.175 - (y - 1.08) * .12, { jit: .02 });
     T0.put(box(.075, .78, .03), hide2, 0, 1.3, -.235, { rz: -.72, rx: .06 }).put(box(.075, .8, .03), hide2, 0, 1.3, .2, { rz: .72 }).put(new T.DodecahedronGeometry(.065), metal, .03, 1.31, -.26) // baldric
       .put(flat(cyl(.29, .3, .2, 12), .8), metal, 0, 1, 0).put(flat(cyl(.302, .302, .05, 12), .8), hide2, 0, 1, 0).put(box(.17, .17, .05), trim, 0, 1, -.245)
@@ -577,11 +615,12 @@ function figure(robe, trim, cls = 'mage') { // facing -z; every limb is one mesh
     h.put(lathe([[.285, .1], [.29, .06]], 12), trim, 0, 0, .02);
   }
   joint(T0, 0, 0); const head = joint(h, 0, 1.7);
-  const ey = knight ? -.03 : .025, ez = knight ? -.192 : archer ? -.168 : -.197, eyes = new T.Mesh(new Kit().put(box(.05, .022, .02), 0xffffff, -.068, ey, ez, { rz: -.2, jit: 0 }).put(box(.05, .022, .02), 0xffffff, .068, ey, ez, { rz: .2, jit: 0 }).geo(), new T.MeshBasicMaterial({ color: lin(warm ? 0xffd070 : 0x9ff4ff), toneMapped: false })); head.add(eyes);
+  const ey = alt ? .02 : knight ? -.03 : .025, ez = alt ? [-.164, -.168, -.152][knight ? 1 : archer ? 2 : 0] : knight ? -.192 : archer ? -.168 : -.197, lid = alt ? 0 : .2, eyes = new T.Mesh(new Kit().put(box(alt ? .034 : .05, alt ? .036 : .022, .02), 0xffffff, -.068, ey, ez, { rz: -lid, jit: 0 }).put(box(alt ? .034 : .05, alt ? .036 : .022, .02), 0xffffff, .068, ey, ez, { rz: lid, jit: 0 }).geo(), new T.MeshBasicMaterial({ color: lin(alt ? 0x20140f : warm ? 0xffd070 : 0x9ff4ff), toneMapped: false })); head.add(eyes);
 
   const arm = s => { // the hand is at y -.58 for everyone
     const k = new Kit(), x = s * (archer ? .34 : knight ? .42 : .38), o = { jit: .02 }, bare = f => k.put(ball(.125 * f, 1, 1.05, 1), skin, 0, -.02, 0, o).put(cyl(.085 * f, .075 * f, .28, 8), skin, 0, -.17, 0, o).put(cyl(.078 * f, .055 * f, .26, 8), skin, 0, -.41, 0, o).put(new T.DodecahedronGeometry(.072 * f), skin2, 0, -.58, 0, o);
-    if (knight && s > 0) { // sword arm: manica of overlapping plates and a tall shoulder guard
+    if (alt) { const f = knight ? 1.16 : archer ? .82 : .9, sleeve = knight ? linen : robe; k.put(ball(.125 * f, 1, 1.05, 1), sleeve, 0, -.02, 0).put(cyl(.1 * f, .11 * f, .3, 8), sleeve, 0, -.17, 0); if (knight) k.put(cyl(.128, .128, .06, 8), linen, 0, -.3, 0).put(cyl(.086, .07, .26, 8), skin, 0, -.4, 0, o).put(cyl(.098, .088, .15, 8), hide2, 0, -.46, 0); else if (archer) k.put(cyl(.094, .094, .04, 8), trim, 0, -.31, 0).put(cyl(.062, .05, .26, 8), skin, 0, -.42, 0, o).put(cyl(.07, .062, .13, 8), s < 0 ? hide2 : metal, 0, -.46, 0); else k.put(cyl(.1, .125, .2, 8), robe, 0, -.38, 0).put(box(.09, .09, .02), 0xa0803c, 0, -.2, .1, { rz: .2 }).put(cyl(.13, .13, .035, 8), hide2, 0, -.47, 0); k.put(new T.DodecahedronGeometry(.075 * f), archer ? skin2 : hide, 0, -.58, 0, o); }
+    else if (knight && s > 0) { // sword arm: manica of overlapping plates and a tall shoulder guard
       for (let i = 0; i < 7; i++) k.put(cyl(.115 - i * .005, .127 - i * .005, .085, 8), i & 1 ? metal2 : metal, 0, -.06 - i * .07, 0); k.put(new T.DodecahedronGeometry(.095), hide2, 0, -.58, 0).put(new T.SphereGeometry(.23, 9, 4, 0, 6.2832, 0, 1.6).scale(1, .9, 1), metal, .05, -.02, 0, { rz: -.3 }).put(cyl(.235, .245, .045, 9, true), trim, .05, -.035, 0, { rz: -.3 }).put(box(.04, .2, .34), metal2, .17, .12, 0, { rz: -.25 });
     } else if (knight) { bare(1.18); k.put(cyl(.1, .085, .2, 8), hide2, 0, -.42, 0).put(cyl(.105, .105, .03, 8), trim, 0, -.33, 0).put(cyl(.112, .108, .05, 8), metal, 0, -.13, 0); }
     else if (archer) { bare(.88); if (s < 0) for (let i = 0; i < 4; i++) k.put(cyl(.085 - i * .004, .092 - i * .004, .07, 8), i & 1 ? hide2 : hide, 0, -.32 - i * .058, 0); else k.put(cyl(.076, .07, .16, 8), hide2, 0, -.43, 0); k.put(cyl(.1, .1, .04, 8), trim, 0, -.11, 0).put(new T.SphereGeometry(.13, 8, 3, 0, 6.2832, 0, 1.5), robe, 0, .0, 0); }
@@ -589,6 +628,7 @@ function figure(robe, trim, cls = 'mage') { // facing -z; every limb is one mesh
     const a = joint(k, x, 1.45); a.rotation.order = 'YXZ'; return a;
   };
   const leg = s => { const k = new Kit(), o = { jit: .02 };
+    if (alt) { const c = archer ? metal : knight ? 0x4a4038 : 0x54452c, w = archer ? 1.25 : 1; k.put(cyl(.13 * w, .11 * w, .46, 8), c, 0, -.2, 0).put(cyl(.11 * w, archer ? .075 : .085, .2, 8), c, 0, -.5, 0).put(cyl(.085, .078, .26, 8), archer ? skin2 : hide2, 0, -.7, 0).put(cyl(.1, .1, .05, 8), archer ? trim : hide, 0, -.59, 0).put(box(.14, .08, .3), archer ? hide : hide2, 0, -.84, -.05); return joint(k, .13 * s, .88); }
     k.put(cyl(.125, .085, .46, 8), knight || archer ? skin : linen, 0, -.2, 0, o).put(cyl(.085, .055, .4, 8), knight || archer ? skin2 : skin, 0, -.62, 0, o).put(box(.13, .06, .29), hide2, 0, -.85, -.05).put(box(.1, .06, .2), skin2, 0, -.81, -.05, o);
     if (knight) k.put(cyl(.112, .078, .42, 8), metal, 0, -.6, -.012).put(ball(.1, 1, 1.1, .7), metal, 0, -.39, -.055).put(cyl(.116, .116, .03, 8), trim, 0, -.44, -.01).put(cyl(.09, .09, .03, 8), trim, 0, -.76, -.01); // greaves
     else for (const y of [-.5, -.6, -.7]) k.put(cyl(.09 + (y + .7) * .08, .09 + (y + .7) * .08, .03, 7), hide2, 0, y, 0); // sandal laces
@@ -602,19 +642,26 @@ function figure(robe, trim, cls = 'mage') { // facing -z; every limb is one mesh
     c.strokeStyle = css(trim); c.lineWidth = 7; c.strokeRect(3, -20, 122, 209); c.lineWidth = 2; c.strokeRect(12, -20, 104, 199);
     c.translate(64, 84); c.lineWidth = 3.5; c.beginPath(); for (let i = 0; i < 4; i++) { c.rotate(Math.PI / 2); c.moveTo(0, -5); c.lineTo(9, -17); c.lineTo(0, -34); c.lineTo(-9, -17); c.closePath(); } c.fillStyle = css(trim); c.fill(); // fourfold star
   });
+  if (alt) { const c = capeTex.image.getContext('2d'), P = { mage: ['#5f7a3a', '#7d9148', '#4c6a4a', '#a0803c', '#6b5a34', '#8a5a38', '#3f6058'], sword: ['#5a3a26'], bow: ['#d8452f', '#f3ead6', '#1f7f86', '#f3ead6', '#e8a22c', '#f3ead6'] }[cls]; c.setTransform(1, 0, 0, 1, 0, 0);
+    if (archer) for (let i = 0; i < 12; i++) { c.fillStyle = P[i % 6]; c.fillRect(0, i * 16, 128, 16); } // signal stripes
+    else if (knight) { c.fillStyle = P[0]; c.fillRect(0, 0, 128, 192); c.fillStyle = '#0002'; for (let i = 0; i < 40; i++) c.fillRect(i * 37 % 128, i * 53 % 192, 9, 5); c.strokeStyle = '#8a5c3a'; c.lineWidth = 5; c.setLineDash([9, 6]); c.strokeRect(9, 4, 110, 180); }
+    else { for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) { c.fillStyle = P[(x * 3 + y * 5 + (x * y & 1)) % 7]; c.fillRect(x * 32, y * 32, 32, 32); } c.strokeStyle = '#e4d8bea0'; c.lineWidth = 2; c.setLineDash([5, 4]); for (let i = 1; i < 6; i++) { c.strokeRect(-4, i * 32, 140, 32); if (i < 4) c.strokeRect(i * 32, -4, 32, 200); } }
+    capeTex.needsUpdate = true; }
   const cape = add(new T.PlaneGeometry(1, 1, 6, 8), mat(0xffffff, { map: capeTex, side: T.DoubleSide, roughness: .85 }), 0, 1.53, .17, body); cape.frustumCulled = false;
-  cape.scale.x = knight ? .62 : archer ? .7 : .98; if (cls === 'mage') cape.position.z = .27;
+  cape.scale.x = knight ? .62 : archer ? .7 : .98; if (cls === 'mage') cape.position.z = .27; if (alt) { cape.scale.x = knight ? .72 : archer ? .3 : .8; cape.position.z = knight ? .27 : archer ? .33 : .29; if (archer) cape.position.y = 1.12; }
 
   const orbs = [aL, aR].map(a => { const s = new T.Sprite(new T.SpriteMaterial({ map: softTex, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false })); s.position.y = -.7; s.scale.setScalar(.6); a.add(s); return s; });
-  const m = { cls, g, body, head, cape, aL, aR, lL, lR, orbs, bend: new Float32Array(9).fill(.2), sway: 0, yaw: 0, long: knight ? .74 : archer ? .84 : 1.2, ready: 0, blade: null, arrow: null };
+  const m = { cls, g, body, head, cape, aL, aR, lL, lR, orbs, bend: new Float32Array(9).fill(.2), sway: 0, yaw: 0, long: alt ? knight ? .5 : archer ? 1.15 : .8 : knight ? .74 : archer ? .84 : 1.2, ready: 0, blade: null, arrow: null };
   m.drop = () => { scene.remove(g); g.traverse(o => { if (o.isSprite) o.material.dispose(); else if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); capeTex.dispose(); }; // when a player changes class
 
+  if (alt && cls === 'mage') { m.lamp = joint(new Kit().put(cyl(.075, .085, .2, 6), 0xffffff, .76, 1.89, .31, { jit: 0 }), 0, 0, 0, body, glowMat()); m.lamp.material.color.setScalar(.2); }
   if (knight) {
     m.grip = new T.Group(); m.grip.position.y = -.58; aR.add(m.grip); // the blade runs along -z of the grip
     joint(new Kit().put(cyl(.028, .032, .24, 6), hide2, 0, 0, .03, { rx: Math.PI / 2 }).put(new T.DodecahedronGeometry(.055), trim, 0, 0, .17).put(box(.06, .38, .06), trim, 0, 0, -.1), 0, 0, 0, m.grip);
     const s = new T.CylinderGeometry(.085, .1, .82, 4, 1).scale(.3, 1, 1).rotateX(-Math.PI / 2), tip = new T.ConeGeometry(.085, .24, 4).scale(.3, 1, 1).rotateX(-Math.PI / 2);
-    m.blade = joint(new Kit().put(s, 0xe4ebf2, 0, 0, -.53, { jit: 0 }).put(tip, 0xffffff, 0, 0, -1.06, { jit: 0 }), 0, 0, 0, m.grip, glowMat());
+    m.blade = joint(new Kit().put(s, alt ? 0xe0a452 : 0xe4ebf2, 0, 0, -.53, { jit: 0 }).put(tip, alt ? 0xf4c878 : 0xffffff, 0, 0, -1.06, { jit: 0 }), 0, 0, 0, m.grip, glowMat());
     // scutum: a tall shield bent round the arm, with a boss and wings
+    if (alt) { const d = new Kit(), Q = (p, c, z) => d.put(lathe(p, 16).rotateX(-Math.PI / 2), c, 0, 0, z); Q([[0, .16], [.1, .15], [.2, .09], [.36, .04], [.45, 0]], metal, 0); Q([[.44, .0], [.47, .035], [.49, -.02]], trim, 0); Q([[.27, .075], [.3, .085], [.32, .06]], metal2, 0); for (let i = 0; i < 8; i++) { const a = i * .7854; d.put(ball(.028), trim, Math.sin(a) * .39, Math.cos(a) * .39, -.045); } d.put(ball(.06), trim, 0, 0, -.17).put(box(.02, .3, .012), 0x3a2414, .17, .16, -.095, { rz: .5, jit: 0 }).put(box(.02, .16, .012), 0x3a2414, .22, .3, -.06, { rz: -.5, jit: 0 }); m.shield = joint(d, 0, -.42, 0, aL); return m; } // the mouth of a cracked bell
     const star = new Kit(), bend = (x, z = 0) => { const a = x / .62; return [Math.sin(a) * .62, .62 - Math.cos(a) * .62 - .1 + z, -a]; };
     for (let i = -2; i <= 2; i++) { const [x, z, ry] = bend(i * .15); star.put(box(.158, 1.02, .03), i & 1 ? robe : shade(robe, .88), x, 0, z, { ry, jit: .02 }); for (const y of [-.52, .52]) star.put(box(.165, .05, .055), trim, x, y, z, { ry }); }
     for (const s of [-1, 1]) { const [x, z, ry] = bend(s * .37); star.put(box(.045, 1.08, .055), trim, x, 0, z, { ry }); for (let i = 0; i < 3; i++) { const [u, w, r] = bend(s * (.17 + i * .055), -.022); star.put(box(.05, .34 - i * .07, .015), trim, u, .17 + i * .04, w, { ry: r, rz: -s * .5, jit: 0 }).put(box(.05, .34 - i * .07, .015), trim, u, -.17 - i * .04, w, { ry: r, rz: s * .5, jit: 0 }); } }
@@ -624,7 +671,7 @@ function figure(robe, trim, cls = 'mage') { // facing -z; every limb is one mesh
   if (archer) {
     m.bow = new T.Group(); m.bow.position.y = -.58; aL.add(m.bow); // upright, shoots along -z
     const k = new Kit().put(cyl(.032, .032, .2, 6), hide2, 0, 0, -.02), P = [[.08, -.02], [.32, -.07], [.56, .03], [.76, .2], [.86, .15]];
-    for (const s of [1, -1]) for (let i = 0; i < 4; i++) { const [y0, z0] = P[i], [y1, z1] = P[i + 1], l = Math.hypot(y1 - y0, z1 - z0); k.put(box(.055 - i * .007, l + .02, .05 - i * .006), i === 3 ? trim : i === 0 ? metal : 0x8a5a30, 0, s * (y0 + y1) / 2, (z0 + z1) / 2, { rx: s * Math.atan2(z1 - z0, y1 - y0) }); }
+    for (const s of [1, -1]) for (let i = 0; i < 4; i++) { const [y0, z0] = P[i], [y1, z1] = P[i + 1], l = Math.hypot(y1 - y0, z1 - z0); k.put(box(.055 - i * .007, l + .02, .05 - i * .006), i === 3 ? trim : i === 0 ? metal : alt ? (i & 1 ? 0xd8452f : 0xe8a22c) : 0x8a5a30, 0, s * (y0 + y1) / 2, (z0 + z1) / 2, { rx: s * Math.atan2(z1 - z0, y1 - y0) }); }
     joint(k, 0, 0, 0, m.bow);
     const sg = new T.BufferGeometry(), v = []; for (const [y, z] of [[.77, .2], [0, .2], [-.77, .2]]) for (let j = 0; j < 3; j++) v.push(Math.sin(j * 2.094) * .009, y, z + Math.cos(j * 2.094) * .009); sg.setAttribute('position', new T.Float32BufferAttribute(v, 3)); const ix = []; for (const r of [0, 3]) for (let j = 0; j < 3; j++) { const a = r + j, b = r + (j + 1) % 3; ix.push(a, b, a + 3, b, b + 3, a + 3); } sg.setIndex(ix);
     m.string = new T.Mesh(sg, new T.MeshBasicMaterial({ color: lin(0xf4ead2), side: T.DoubleSide })); m.string.frustumCulled = false; m.bow.add(m.string);
@@ -643,6 +690,8 @@ function charge(mesh, sel, t, dt) { // tint a blade or arrow with the chosen ele
   if (Math.random() < dt * 18) { const p = mesh.localToWorld(POSE.v.set(0, 0, -rnd(.2, 1.2))); glow.emit(p.x, p.y, p.z, rnd(-.3, .3), rnd(.1, .9), rnd(-.3, .3), .35, .13, EL[sel[Math.random() * sel.length | 0]].c); }
 }
 /* Arms of the two weapon classes. The arms turn yaw first, then pitch: x = PI/2 is straight ahead, y > 0 is towards the left. */
+function lampGlow(a, m, t) { const c = m.lamp.material.emissive, s = a.dead ? '' : a.sel; c.copy(s ? TINT[s[0]] : LAMP); if (s && s[1] && s[1] !== s[0]) c.lerp(TINT[s[1]], .5 + .5 * Math.sin(t * 7)); c.multiplyScalar(a.dead ? .15 : 1.3 + .15 * Math.sin(t * 9) + .1 * Math.sin(t * 23)); }
+const LAMP = lin(0xffb040);
 function swordPose(a, m, dt, t, sw, air) {
   const swT = a.swingT ?? 99, n = a.swingN || 0, pitch = clamp(a.pitch, -.9, .9), up = a.block && !a.dead ? 1 : 0; m.ready += (up - m.ready) * Math.min(1, dt * 16); const B = m.ready;
   const w = swT < .42 ? ease(0, .045, swT + .02) * (1 - ease(.25, .38, swT)) : 0, k = ease(.04, .22, swT); // w: how much the swing owns the arm, k: how far through the cut
@@ -675,11 +724,12 @@ function flow(m, t, dt, back, side, fall) { // cape: each row follows the one ab
   }
   P.needsUpdate = true;
 }
+const mySkin = { mage: 0, sword: 0, bow: 0 }; // filled from the saved choice when the menu is built
 class Actor {
-  constructor(kind, robe, trim) { this.kind = kind; this.cls = 'mage'; this.dress = [robe, trim]; this.m = figure(robe, trim, 'mage'); this.runes = new Runes(this.m); this.body = { mage: [this.m, this.runes] }; this.perk = {}; this.swingT = 99; this.swingN = 0; this.block = false; this.draw = 0; this.ai = { t: 1, turn: 0, dir: 1, next: 'F', hold: 0 }; this.pos = V(); this.vel = V(); this.kb = V(); this.build = [1, 2, 2, 1]; this.name = ''; this.deaths = 0; this.sel = ''; this.castT = 9; this.walk = 0; this.acc = 0; this.accT = 0; this.reset(0); }
-  setClass(c) { // models are built the first time they are needed
-    if (this.cls === c) return; const v = this.m.g.visible; this.m.g.visible = false; this.cls = c; this.sel = ''; this.draw = 0; this.block = false;
-    if (!this.body[c]) { const m = figure(...this.dress, c); this.body[c] = [m, new Runes(m)]; } [this.m, this.runes] = this.body[c]; this.m.g.visible = v;
+  constructor(kind, robe, trim) { this.kind = kind; this.cls = 'mage'; this.skin = 0; this.dress = [robe, trim]; this.m = figure(robe, trim, 'mage'); this.runes = new Runes(this.m); this.body = { mage0: [this.m, this.runes] }; this.perk = {}; this.swingT = 99; this.swingN = 0; this.block = false; this.draw = 0; this.ai = { t: 1, turn: 0, dir: 1, next: 'F', hold: 0 }; this.pos = V(); this.vel = V(); this.kb = V(); this.build = [1, 2, 2, 1]; this.name = ''; this.deaths = 0; this.sel = ''; this.castT = 9; this.walk = 0; this.acc = 0; this.accT = 0; this.reset(0); }
+  setClass(c, skin = this === me ? mySkin[c] : 0) { // models are built the first time they are needed
+    skin = skin === 1 ? 1 : 0; if (this.cls === c && this.skin === skin) return; const v = this.m.g.visible; this.m.g.visible = false; if (this.cls !== c) { this.sel = ''; this.draw = 0; this.block = false; } this.cls = c; this.skin = skin; const id = c + skin;
+    if (!this.body[id]) { const m = figure(...this.dress, c, skin); this.body[id] = [m, new Runes(m)]; } [this.m, this.runes] = this.body[id]; this.m.g.visible = v;
   }
   reset(side) {
     this.pos.set(0, 0, side ? -SPAWN : SPAWN); this.swingT = 99; this.draw = 0; this.block = false; this.stun = 0; this.guardT = 9; this.restT = 9; this.flinch = 0; this.flash = 0; this.yaw = side ? Math.PI : 0; this.pitch = 0; this.vel.set(0, 0, 0); this.kb.set(0, 0, 0);
@@ -738,10 +788,10 @@ class Actor {
     flow(m, t, dt, this.dead ? 0 : ahead, side - spin * .6, this.ground || this.dead ? 0 : -this.vel.y); m.head.rotation.x = clamp(this.pitch, -.6, .6); m.body.position.y = Math.abs(Math.sin(this.walk)) * .06 * Math.min(1, sp / 5);
     const tilt = this.dead ? 1.5 : -clamp(ahead * .025, -.12, .2); m.body.rotation.x += (tilt - m.body.rotation.x) * Math.min(1, dt * 8); m.body.rotation.z += ((this.dead ? 0 : -clamp(side * .02, -.12, .12)) - m.body.rotation.z) * Math.min(1, dt * 8); if (this.dead) m.body.position.y = .3;
     m.orbs.forEach((o, i) => { const e = this.sel[i] || this.sel[0]; o.visible = !!e && !this.dead && m.cls === 'mage'; if (e) { o.material.color.copy(lin(EL[e].c)); o.scale.setScalar(.5 + Math.sin(t * 9 + i) * .06 + c * .5); } });
-    if (m.grip) swordPose(this, m, dt, t, sw, air); if (m.bow) bowPose(this, m, dt, t, sw, air);
+    if (m.lamp) lampGlow(this, m, t); if (m.grip) swordPose(this, m, dt, t, sw, air); if (m.bow) bowPose(this, m, dt, t, sw, air);
     this.runes.step(this, dt, t);
     this.flinch = Math.max(0, this.flinch - dt); this.flash = Math.max(0, this.flash - dt * 7); if (this.flinch > 0 && !this.dead) { m.body.rotation.x += this.flinch * 1.1; m.head.rotation.x -= this.flinch * 1.500; }
-    if (!m.lit) { m.lit = new Set(); m.g.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial && o !== m.blade && o !== m.arrow) m.lit.add(o.material); }); } for (const q of m.lit) q.emissive.setScalar(this.flash * .8);
+    if (!m.lit) { m.lit = new Set(); m.g.traverse(o => { if (o.isMesh && o.material.isMeshStandardMaterial && o !== m.blade && o !== m.arrow && o !== m.lamp) m.lit.add(o.material); }); } for (const q of m.lit) q.emissive.setScalar(this.flash * .8);
     if (this.stun > 0) { m.head.rotation.z = Math.sin(t * 9) * .25; if (Math.random() < dt * 40) { const w = t * 7 + (Math.random() * 3 | 0) * 2.094; glow.emit(this.pos.x + Math.cos(w) * .45, this.pos.y + 2.25, this.pos.z + Math.sin(w) * .45, 0, 0, 0, .25, .35, 0xffe27a); } } else m.head.rotation.z = 0;
     const p = this.pos; if (this.burnT > 0 && Math.random() < dt * 40) glow.emit(p.x + rnd(-.3, .3), p.y + rnd(.3, 1.6), p.z + rnd(-.3, .3), 0, 1.8, 0, .5, .5, 0xff7a2a);
     if (this.wetT > 0 && Math.random() < dt * 14) smoke.emit(p.x + rnd(-.3, .3), p.y + rnd(.6, 1.6), p.z + rnd(-.3, .3), 0, -.5, 0, .5, .12, 0x7fd0ff, 0, 6);
@@ -970,7 +1020,7 @@ function startMatch(kind) {
   bot.name = 'Training bot, ' + CLASS[bot.cls].n.toLowerCase(); me.deaths = foe.deaths = 0; if (foe === bot) side = 0; startRound();
 }
 function startRound() {
-  clearWorld(); me.build = [...build]; if (me.cls !== myClass) { me.setClass(myClass); sel = []; } deck(); me.sel = sel.join(''); me.reset(side); me.fell = foe.fell = false; look.yaw = me.yaw; look.pitch = -.05; if (foe === bot) { bot.build = [1, 2, 1, 2]; bot.reset(1 - side); Object.assign(bot.ai, { t: 1.500, next: bot.cls === 'mage' ? 'F' : '', hold: .9 }); } else { rd++; foe.pos.set(0, 0, side ? SPAWN : -SPAWN); foe.dead = false; foe.hp = 100; foe.ar = foe.maxAr; foe.acc = 0; }
+  clearWorld(); me.build = [...build]; if (me.cls !== myClass) sel = []; me.setClass(myClass); deck(); me.sel = sel.join(''); me.reset(side); me.fell = foe.fell = false; look.yaw = me.yaw; look.pitch = -.05; if (foe === bot) { bot.build = [1, 2, 1, 2]; bot.reset(1 - side); Object.assign(bot.ai, { t: 1.500, next: bot.cls === 'mage' ? 'F' : '', hold: .9 }); } else { rd++; foe.pos.set(0, 0, side ? SPAWN : -SPAWN); foe.dead = false; foe.hp = 100; foe.ar = foe.maxAr; foe.acc = 0; }
   phase = 'play'; phaseT = 0; say('Round ' + (me.deaths + foe.deaths + 1), foe.name, 1300);
 }
 function fallen(a) { // called on whichever screen sees it first
@@ -998,7 +1048,7 @@ const share = o => { try { Promise.resolve(room.presence(o)).catch(() => { }); }
 const beat = () => tick = Math.max(tick + 1, Date.now());
 function netSend() {
   if (!room || mode !== 'online') return; lastNet = performance.now(); const a = me;
-  share({ on: 1, t: beat(), aw: bg && !live ? 1 : 0, n: a.name, vs, k: key, pk: heardKey, rd, m: matchNo, rdy: ready, d: a.deaths, fd: live ? rival.deaths : 0, hp: Math.ceil(a.hp * 10) / 10, ar: f2(a.ar), mx: a.maxAr, p: [f2(a.pos.x), f2(a.pos.y), f2(a.pos.z)], v: [f2(a.vel.x + a.kb.x), f2(a.vel.y), f2(a.vel.z + a.kb.z)], y: f2(a.yaw), pt: f2(a.pitch), el: a.sel, cl: a.cls, bl: a.block ? 1 : 0, dr: f2(a.draw), g: a.ground ? 1 : 0, fl: (a.burnT > 0 ? 1 : 0) + (a.slowT > 0 ? 2 : 0) + (a.wetT > 0 ? 4 : 0) + (a.stun > 0 ? 8 : 0), fell: a.fell ? 1 : 0, ev: evs.slice() });
+  share({ on: 1, t: beat(), aw: bg && !live ? 1 : 0, n: a.name, vs, k: key, pk: heardKey, rd, m: matchNo, rdy: ready, d: a.deaths, fd: live ? rival.deaths : 0, hp: Math.ceil(a.hp * 10) / 10, ar: f2(a.ar), mx: a.maxAr, p: [f2(a.pos.x), f2(a.pos.y), f2(a.pos.z)], v: [f2(a.vel.x + a.kb.x), f2(a.vel.y), f2(a.vel.z + a.kb.z)], y: f2(a.yaw), pt: f2(a.pitch), el: a.sel, cl: a.cls, sk: a.skin, bl: a.block ? 1 : 0, dr: f2(a.draw), g: a.ground ? 1 : 0, fl: (a.burnT > 0 ? 1 : 0) + (a.slowT > 0 ? 2 : 0) + (a.wetT > 0 ? 4 : 0) + (a.stun > 0 ? 8 : 0), fell: a.fell ? 1 : 0, ev: evs.slice() });
 }
 function netBye() { // said a few times, because one update can get lost
   const bye = () => { if (room && mode !== 'online') share({ on: null, vs: null, k: null, pk: null, ev: null, t: beat() }); }; bye(); setTimeout(bye, 250); setTimeout(bye, 900);
@@ -1037,7 +1087,7 @@ function glide(a, to, at, dt) { // moves another player along the last known cou
   if (Math.hypot(x - a.pos.x, y - a.pos.y, z - a.pos.z) > 7) { a.pos.set(x, y, z); return; } const k = 1 - Math.exp(-10 * dt); a.pos.x += a.vel.x * dt; a.pos.z += a.vel.z * dt; a.pos.x += (x - a.pos.x) * k; a.pos.z += (z - a.pos.z) * k; a.pos.y += (y - a.pos.y) * (1 - Math.exp(-16 * dt));
 }
 function hear(p, dt) { // everything here came from another computer: check it
-  const a = rival; a.name = String(p.n || 'Friend').slice(0, 16); if (p.cl !== a.cls && Object.prototype.hasOwnProperty.call(CLASS, p.cl)) a.setClass(p.cl);
+  const a = rival; a.name = String(p.n || 'Friend').slice(0, 16); if (Object.prototype.hasOwnProperty.call(CLASS, p.cl)) a.setClass(p.cl, p.sk);
   if (p.m === matchNo && p.rd === rd) {
     const P = Array.isArray(p.p) ? p.p : [], W = Array.isArray(p.v) ? p.v : []; a.vel.set(num(W[0], -40, 40), num(W[1], -60, 40), num(W[2], -40, 40));
     glide(a, V(num(P[0], -90, 90), num(P[1], -60, 60), num(P[2], -90, 90)), track.get(vs)?.at || 0, dt);
@@ -1137,8 +1187,10 @@ function drawBuild() {
   const left = PTS - build.reduce((a, b) => a + b); $('pts').innerHTML = `Your build <span>${left} of ${PTS} training points left</span>`;
   build.forEach((v, i) => { $('m' + i).disabled = v < 1; $('p' + i).disabled = v > 2 || !left;[...$('m' + i).nextElementSibling.children].forEach((x, j) => x.className = j < v ? 'on' : ''); $('k' + i).textContent = ['+' + 6 * v + '% ', '+' + 20 * v + '% ', '+' + 6 * v + '% ', 40 + CLASS[myClass].ar + 15 * v + ' '][i] + EL[ELS[i]].perk; }); store.set('build', build);
 }
-for (const c in CLASS) $('c-' + c).onclick = () => { myClass = c; store.set('cls', c); if (mode === 'menu') me.setClass(c); book(); drawBuild(); };
-if (myClass !== 'mage') me.setClass(myClass); book(); $('bcls').value = store.get('bcls', 'any'); $('bcls').onchange = () => store.set('bcls', $('bcls').value);
+for (const c in mySkin) mySkin[c] = +(store.get('skin-' + c, 0) === 1);
+const drawSkin = () => { $('skin').innerHTML = ['Classic', SKINS[myClass].n].map((n, i) => `<button aria-pressed="${mySkin[myClass] === i}">${n}</button>`).join('');[...$('skin').children].forEach((b, i) => b.onclick = () => { mySkin[myClass] = i; store.set('skin-' + myClass, i); if (mode === 'menu') me.setClass(myClass); drawSkin(); }); };
+for (const c in CLASS) $('c-' + c).onclick = () => { myClass = c; store.set('cls', c); if (mode === 'menu') me.setClass(c); book(); drawBuild(); drawSkin(); };
+me.setClass(myClass); book(); drawSkin(); $('bcls').value = store.get('bcls', 'any'); $('bcls').onchange = () => store.set('bcls', $('bcls').value);
 ELS.forEach((e, i) => { $('m' + i).onclick = () => { build[i]--; drawBuild(); }; $('p' + i).onclick = () => { build[i]++; drawBuild(); }; }); drawBuild(); deck();
 $('nick').value = store.get('name', ''); $('diff').value = store.get('diff', '1'); $('diff').onchange = () => store.set('diff', $('diff').value);
 const vis = (...on) => { for (const b of ['online', 'solo', 'delve', 'resume', 'again', 'leave']) $(b).hidden = !on.includes(b); };
@@ -1186,7 +1238,7 @@ function frame(now) {
 document.body.dataset.ready = 1; requestAnimationFrame(frame);
 const arenaThings = scene.children.filter(o => o !== me.m.g && o !== bot.m.g && o !== rival.m.g && !o.isPoints && !POOL.slash.some(s => s.o === o) && !POOL.ring.some(s => s.o === o) && !lights.includes(o));
 /* Everything dungeon.js needs. Functions and tables are shared as they are; things that change are read and set through here. */
-window.engine = { T, V, glide, rnd, clamp, lin, mat, add, paint, Kit, scene, cam, ren, canvas, softTex, puffTex, stoneTex, stoneMat, smoke, glow, burst, ringFx, slashFx, lights, clock, NOISE, FX, SHAPE, SEAL, TINT, EL, ELS, icon, SPELLS, CLASS, spell, els, looks, Actor, Runes, figure, me, bot, rival, fwd, clearLine, touches, floorAt, obst, shots, zones, swings, throwShots, conjure, strike, snd, number, label, say, look, keys, clearWorld, closeMenu, openMenu, lock, audio, f2, num, store, deck, book, coarse, calm, arenaThings, $,
+window.engine = { T, V, glide, SKINS, rnd, clamp, lin, mat, add, paint, Kit, scene, cam, ren, canvas, softTex, puffTex, stoneTex, stoneMat, smoke, glow, burst, ringFx, slashFx, lights, clock, NOISE, FX, SHAPE, SEAL, TINT, EL, ELS, icon, SPELLS, CLASS, spell, els, looks, Actor, Runes, figure, me, bot, rival, fwd, clearLine, touches, floorAt, obst, shots, zones, swings, throwShots, conjure, strike, snd, number, label, say, look, keys, clearWorld, closeMenu, openMenu, lock, audio, f2, num, store, deck, book, coarse, calm, arenaThings, $,
   get W() { return W; }, set W(v) { W = v; }, get mode() { return mode; }, set mode(v) { mode = v; }, get phase() { return phase; }, set phase(v) { phase = v; }, get room() { return room; }, get paused() { return paused; }, get myClass() { return myClass; }, get build() { return build; },
   set shake(v) { shake = Math.max(shake, v); }, set freeze(v) { freeze = Math.max(freeze, v); }, set flash(v) { flash = v; }, resetSel() { sel = []; fresh = true; me.sel = ''; deck(); }, sceneOf(a) { return a.m.g; } };
 window.duel = { me, bot, rival, step, look, pick, fire, cast, obst, shots, zones, render: () => ren.render(scene, cam), swings, spell, attack, setAuto: v => auto = v, quake, ground, chunkAt, safeR, crowd, get freeze() { return freeze; }, get foe() { return foe; }, get phase() { return phase; }, get live() { return live; }, get phaseT() { return phaseT; }, set phaseT(v) { phaseT = v; } }; // for tests and tinkering in the console
